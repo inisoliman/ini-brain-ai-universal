@@ -51,10 +51,18 @@ A **fleet** is your set of named lanes. Each **lane** binds a kind of work to on
 optional dials such as model, effort, or variant. Setup discovers what is available, proposes a compact
 fleet, shows you the complete configuration, and writes only after explicit approval.
 
-Configuration can apply globally or to one repository. Once it is ready, dispatch with the matching
+Configuration can apply globally or to one repository, and the global fleet can split **per
+orchestrator agent**: a top-level `agents` object in the global config holds a `lanes` map per
+orchestrator identity (e.g. `claude`, `cursor`), whose lanes override same-name shared lanes.
+Orchestrators declare their seat with `DELEGATE_ORCHESTRATOR=<identity>`; agents stay a global-scope
+concern, and project config keeps one trusted fleet per repository. Dispatch with the matching
 `*-delegate` skill and `--lane <name>`. Explicit flags override lane dials, and the wrong implementer
 skill for a lane fails loud. Project config is content-bound to explicit setup approval, so cloned or
-edited project lanes fail closed until re-approved. See the
+edited project lanes fail closed until re-approved, and an invalid or unconfigured orchestrator
+selector fails closed too. An overridden shared lane also requires an identity; set
+`DELEGATE_ORCHESTRATOR=__shared__` to choose the shared lane deliberately. Configure the identity
+per orchestrator, not in a shell profile shared by multiple agents, and update every skill install
+before using agent fleets. See the
 [`delegate-fleet.v1` schema](skills/delegate-setup/references/schema.md) for paths, supported dials,
 and overlay behavior.
 
@@ -65,7 +73,7 @@ Skip setup when you want one implementer or one-off dials. Pick the skill for a 
 | Skill | Implementer CLI | Write access (default) | Read-only run | Resume |
 | --- | --- | --- | --- | --- |
 | [`aider-delegate`](skills/aider-delegate/SKILL.md) | [Aider](https://aider.chat) (`aider`) — any OpenAI-compatible endpoint, including a local or self-hosted model via `--api-base` | `--yes-always` with `--no-suggest-shell-commands`; no sandbox or permission modes; commits force-disabled [^aider] | `--read-only` (`--dry-run`) | `--resume-last` (chat history, per-worktree) |
-| [`agy-delegate`](skills/agy-delegate/SKILL.md) | Google Antigravity (`agy`) | Antigravity's own `permissions`; bypass opt-in | `--read-only` (`plan` mode) | `--resume-last`, `--conversation <id>` |
+| [`agy-delegate`](skills/agy-delegate/SKILL.md) | Google Antigravity (`agy`) | Antigravity's own `permissions`, Auto agent mode requested per run; bypass opt-in | `--read-only` (terminal sandbox and Git tripwire; Edit can still write) | `--resume-last`, `--conversation <id>` |
 | [`claude-delegate`](skills/claude-delegate/SKILL.md) | [Claude Code](https://code.claude.com/docs/en/overview) (`claude`) | `acceptEdits` + explicit tool surface | `--read-only` (`plan` mode) | `--resume-last`, `--session <id>` |
 | [`cline-delegate`](skills/cline-delegate/SKILL.md) | [Cline](https://github.com/cline/cline) (`cline`) | `--auto-approve true` in act mode; upstream sandbox not configured by the relay | `--plan` + `--auto-approve false` (relay-enforced pair) | — (headless JSON resume unsupported) |
 | [`codex-delegate`](skills/codex-delegate/SKILL.md) | [OpenAI Codex](https://github.com/openai/codex) (`codex`) | `--sandbox workspace-write` | `--read-only` | `--resume-last`, `--session <id>` |
@@ -259,7 +267,16 @@ Per skill — platform, CLI version, and what the run exercised:
   absolute `--add-dir` workspace pin. `--stall-timeout` is contract-tested, live stall pending: a fake
   whose log keeps growing without `streamGenerateContent` lines reports `stalled`, steady generation
   calls split across writes keep a run alive, and the watchdog is off unless passed; run on native
-  Windows against the compiled fake.
+  Windows against the compiled fake. macOS, `agy` 1.5.10: with `"agentMode": ""` (Default) saved in
+  `settings.json`, the previous launch failed 2 of 2 write runs on an auto-denied `write_file` or
+  `command`, and the launch with `--settings '{"agentMode":"auto"}'` landed the edits in 3 of 3 (edit
+  only, shell exploration first, and an edit plus a shell command), with `result.json` reporting
+  `agentMode` `auto`. With nothing saved, a further 3 write runs and a `--resume-last` delta run also
+  landed under `auto`. `--mode auto` was measured falling back to the default mode, and `--mode
+  accept-edits` landed nothing when the brief started with a shell command. macOS, `agy` 1.5.11, nothing
+  saved: one write run (a shell `ls`, then a new file) landed with `agentMode` `auto`, and a
+  `--read-only` run completed with no touched files. The `--settings` launch is not smoke-tested on
+  Windows.
 - `claude-delegate` — macOS, `claude` 2.1.220: write run under `acceptEdits`; plan mode refusing an
   edit, with the Git tripwire true on a violation and false on a clean run;
   `--session`/`--resume-last` resume; `claude_unavailable`/127 and usage errors exiting 2 without a
@@ -393,7 +410,8 @@ Per skill — platform, CLI version, and what the run exercised:
   whole-process-tree timeout/abort cleanup. Upstream's launcher is UNIX-only. No Windows or Linux
   run is recorded.
 - `opencode-delegate`, `vibe-delegate` — contract-tested only: argument validation, bounded version
-  preflight, missing binary, result parsing, and whole-process-tree timeout/abort cleanup. No
+  preflight, missing binary, result parsing, and whole-process-tree timeout/abort cleanup
+  (`opencode-delegate` also `--stall-timeout`, against a fake CLI that goes silent). No
   end-to-end run is recorded here.
 - `cline-delegate` — macOS, `cline` 3.0.52: current-binary unauthenticated plan probe reached
   `run_start` with the fixed positional instruction plus the real brief on stdin, accepted a
@@ -402,6 +420,7 @@ Per skill — platform, CLI version, and what the run exercised:
   `sessionId`/`finalPath`, bounded version preflight, missing binary, result parsing, and whole-process-tree
   timeout/abort cleanup. The contributor also reported a native Windows 3.0.51 edit run against the
   earlier positional-brief commit; that does not verify this exact stdin-based head on Windows.
+- `copilot-delegate` — The contributor reported that Copilot 1.0.83 could read a custom output directory after it was passed with `--add-dir` (PR #129).
 - `copilot-delegate` — Windows, `copilot` 1.0.78: `--read-only` plan-mode run completed with a clean
   tree and captured session id; `--allow-all-tools` edit run created the requested file; the headless
   auto-deny path was exercised live (denial detected from the data-wrapped event shape, run reported
@@ -419,7 +438,10 @@ Per skill — platform, CLI version, and what the run exercised:
   Windows `mcode.cmd` shim launch is contract-tested only.
 - `delegate-setup` — contract-tested: discover JSON shape, config validate/write/load, whole-lane
   project overlay, global write without creating `.delegate/`, and `--lane` resolve / wrong-skill /
-  flag-override against relays. The smoke suite runs live discovery against installed CLIs
+  flag-override against relays; plus per-orchestrator `agents` fleets — validation, `--agent` /
+  `DELEGATE_ORCHESTRATOR` selection, whole-lane replacement over shared lanes, project-over-agent
+  precedence, fail-closed on unconfigured or unsafe selectors, and a relay dispatch honoring the
+  env selector through the fake CLI. The smoke suite runs live discovery against installed CLIs
   (versions vary by machine). Native Windows discover smoke not yet claimed.
 
 Not yet verified: native Windows launches for a directly spawned `claude.exe` (the npm `claude.cmd`
