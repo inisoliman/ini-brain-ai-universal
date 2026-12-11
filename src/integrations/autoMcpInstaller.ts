@@ -212,7 +212,9 @@ async function installJson(client: ClientDescriptor, configPath: string, serverS
   const servers = nestedOpenCode ? serverContainer.servers as Record<string, unknown> : serverContainer;
   if (SERVER_KEY in servers && !isRecord(servers[SERVER_KEY])) throw new Error('Invalid INI Brain server entry. Original unchanged.');
   const existing = (servers[SERVER_KEY] || {}) as Record<string, unknown>;
-  const defaults: Record<string, unknown> = client.id === 'opencode' ? { ...buildOpenCodeMcpConfig(serverScript) } : client.vscodeFamily
+  const defaults: Record<string, unknown> = client.id === 'opencode'
+    ? nestedOpenCode ? { type: 'local', command: ['node', serverScript] } : { ...buildOpenCodeMcpConfig(serverScript) }
+    : client.vscodeFamily
     ? { command: 'node', args: [serverScript], disabled: false, autoApprove: [] }
     : { command: 'node', args: [serverScript] };
   const entry = client.id === 'opencode'

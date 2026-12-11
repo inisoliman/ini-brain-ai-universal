@@ -15,6 +15,7 @@ async function main(): Promise<void> {
     node: process.execPath, server,
     generic: { mcpServers: { 'ini-brain-ai': { ...buildMcpServerConfig('', server), command: process.execPath } } },
     opencode: { mcp: { 'ini-brain-ai': { ...buildOpenCodeMcpConfig(server), command: [process.execPath, server] } } },
+    opencodeNested: { mcp: { servers: { 'ini-brain-ai': { type: 'local', command: [process.execPath, server] } } } },
     codex: `[mcp_servers.ini-brain-ai]\ncommand = ${JSON.stringify(process.execPath)}\nargs = [${JSON.stringify(server)}]\nstartup_timeout_sec = 120`,
     zadloop: { serverName: 'ini_brain', transport: 'stdio', command: process.execPath, args: [server], toolCallTimeoutMs: 120000 },
     workspaceRule: 'Pass the conversation project as workspace on every tool call when roots are absent. Never share a last-project fallback.',

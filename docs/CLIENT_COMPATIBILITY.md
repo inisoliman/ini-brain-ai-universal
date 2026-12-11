@@ -17,6 +17,11 @@ performs a real initialize/status exchange and verifies project identity and
 version without initializing or modifying the project. It never edits profiles.
 VSIX installations include `dist/mcp/connection.js` beside the packaged server.
 
+OpenCode releases use either a direct `mcp` map or a nested `mcp.servers` map.
+The export includes both variants; retain the structure used by the installed
+version. Nested entries omit the older `enabled` option. The installer updates
+an existing nested map without creating a duplicate direct entry.
+
 The existing installer preserves client options, backs up changed files and
 refuses unsupported/malformed configuration. Update manually configured server
 paths after installing a new VSIX; a VSIX cannot update another app's profile.
