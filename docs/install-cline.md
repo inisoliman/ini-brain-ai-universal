@@ -1,6 +1,6 @@
 # Install INI Brain AI Universal For Cline
 
-Version: 3.4.1
+Version: 3.5.0
 
 ## Build
 

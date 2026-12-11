@@ -1,40 +1,40 @@
 # ZadLoop integration
 
-Version: 3.4.1
+Version: 3.5.0
 
-ZadLoop (DeepSeek Harness) runs MCP servers through the `@deepseek-ai/dsh-mcp-client` plugin. Automatic profile installation is unsupported: no stable active-profile merge location has been verified, so the edit is manual. These are the verified concrete steps.
+ZadLoop manages MCP launches in its app. Update the existing INI Brain launch
+there rather than adding a second entry to a harness YAML profile. Automatic
+profile installation is unsupported because the app owns the active settings.
 
 ## Steps
 
-1. Close the ZadLoop app completely before editing anything. The live profile file is `%APPDATA%\ZadLoop\harness\profiles\<profile>\cordis.yml`; its `root` is usually `[]`, and the real edit target is `cordis.patch.yml` in the same folder.
+1. Open the MCP launch settings in ZadLoop and choose **Edit launch** for the
+   existing **INI Brain** entry. Record its previous command and working directory
+   for rollback; keep unrelated launches unchanged.
+2. Set **Command** to the absolute Node executable followed by the absolute server
+   script, quoting each path that contains spaces. For example:
 
-2. Back up `cordis.patch.yml` first (for example to `cordis.patch.yml.bak`). Rollback = restore that backup with ZadLoop closed.
+   ```text
+   "C:/Program Files/nodejs/node.exe" "C:/path/to/ini-brain-ai-universal/dist/mcp/server.js"
+   ```
 
-3. Replace ONLY the existing ini-brain insert entry — no duplicate `serverName: ini_brain` / `namespace ini_brain` — and keep every other setting, including the existing `dsh-system-prompt` `personaSuffix` that instructs the model to pass the conversation workspace on every call:
-
-```yaml
-- insert:
-    - id: mcp-ini-brain
-      name: '@deepseek-ai/dsh-mcp-client'
-      config:
-        serverName: ini_brain
-        transport: stdio
-        command: node
-        args: ['C:/path/to/ini-brain-ai-universal/dist/mcp/server.js']
-        toolCallTimeoutMs: 120000
-```
-
-4. Fix the `args` path: installing the VSIX does not update an independently configured `args` path. The path must point at the built checkout (`dist/mcp/server.js`) or at the newly installed extension folder — not at a stale older folder such as `...-3.3.0`. Also remove any `INI_BRAIN_WORKSPACE` env in the entry that resolves to the ZadLoop app directory; it makes the server target the app folder instead of your project.
-
-5. `startupTimeoutMs` is not a supported `@deepseek-ai/dsh-mcp-client` field; `toolCallTimeoutMs` is the documented one. Do not add `startupTimeoutMs`.
-
-6. Restart ZadLoop, open a new conversation, then verify from the checkout:
+3. Set **Working directory** to that installed package's directory, such as
+   `C:/path/to/ini-brain-ai-universal`. Export the exact paths using
+   `node dist/mcp/connection.js` from the built package. Installing a VSIX does
+   not update an independent ZadLoop launch; replace old version paths explicitly.
+4. Save the launch. If saving stops or disables it, enable it again. Do not add a
+   duplicate launch or edit `cordis.patch.yml` behind the running app.
+5. Keep the project's `workspace` explicit on every tool call; the package working
+   directory is not the conversation's project. Do not globally pin
+   `INI_BRAIN_WORKSPACE` to the app or to an unrelated project.
+6. Check the configured script from the checkout:
 
 ```powershell
-node scripts/doctor-zadloop.cjs --server "C:/path/to/ini-brain-ai-universal/dist/mcp/server.js" --workspace "C:/path/to/your-project" --expect-version 3.4.1
+node scripts/doctor-zadloop.cjs --server "C:/path/to/ini-brain-ai-universal/dist/mcp/server.js" --workspace "C:/path/to/your-project" --expect-version 3.5.0
 ```
 
-Expected: `Result: OK` and exit code 0.
+Expected: `Result: OK` and exit code 0. This checks the server and project
+selection independently; also check the launch's connected status inside ZadLoop.
 
 ## Workspace on every call
 
@@ -42,4 +42,10 @@ The observed ZadLoop handshake identifies itself as `dsh-mcp-client` with `capab
 
 ## Evidence
 
-The installed `@deepseek-ai/dsh-mcp-client` schema/docs live under the ZadLoop resources folder. Its README documents the plugin fields `serverName`, `transport`, `command`, `args`, `env`, `cwd`, and `toolCallTimeoutMs`; `startupTimeoutMs` is not documented. Inspected read-only; no real client settings were modified by this release's tests. Shared root `AGENTS.md` remains the baseline; no ZadLoop-specific skills folder is assumed.
+The installed `@deepseek-ai/dsh-mcp-client` documentation lists `serverName`,
+`transport`, `command`, `args`, `env`, `cwd`, and `toolCallTimeoutMs`;
+`startupTimeoutMs` is not documented. The app's launch editor exposes the command
+and working directory. MCP prompts are not supported by all host versions; use
+the server instructions or the fallback in [client compatibility](CLIENT_COMPATIBILITY.md).
+Shared root `AGENTS.md` remains the baseline; no ZadLoop-specific skills folder
+is assumed. Protocol tests do not establish an end-to-end vendor GUI test.

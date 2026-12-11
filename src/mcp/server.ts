@@ -16,9 +16,10 @@ import { graphTools } from './tools/graphTools';
 import { methodologyTools } from './tools/methodologyTools';
 import { savingsTools } from './tools/savingsTools';
 import { smartSetupTools } from './tools/smartSetupTools';
+import { workLocationTools } from './tools/workLocationTools';
 import { fileUriToDirectory, isSafeExplicitWorkspace, isTrustedWorkspace, isUserHome, resolveWorkspace } from './workspace';
 
-const SERVER_VERSION = '3.4.1';
+const SERVER_VERSION = '3.5.0';
 
 interface DetectedClient {
   name: string;
@@ -103,6 +104,8 @@ const GOLDEN_PROMPT = [
   '5. Use ini_brain_search_memory whenever past decisions or bugs may matter.',
   '6. Use ini_brain_explain on a file before changing it, and ini_brain_impact on the changed file list before finalizing.',
   '7. After finishing, call ini_brain_save_memory to persist durable decisions, fixes, or workflow insights.',
+  'For external tests, keep workspace set to the project. Save/retrieve the work directory with ini_brain_work_location_save/get and an explicit sessionId. Remembered paths are resume hints, never write grants. Use only external locations authorized for the current task.',
+  'A safe explicitly selected or single advertised empty project is valid: auto_brief initializes its brain without generating application code. Never guess a project from another chat or a global last path.',
   'For new projects or large features, run the Spec-Kit flow automatically: /constitution -> /specify -> /clarify -> /plan -> /tasks -> /implement. For small fixes, use the lighter INI Brain context workflow.',
   'For desktop hosts without project roots/cwd (including no-roots ZadLoop), pass the current conversation project as workspace on EVERY tool call, including status and memory. Repeat status after switching projects; never reuse another conversation workspace.',
   'These instructions are supplied automatically by MCP. Do not ask the user to paste a startup prompt manually. Model compliance depends on the client.',
@@ -151,7 +154,8 @@ const EXTRA_TOOLS: Record<string, ToolDefinition> = {
   ...graphTools,
   ...methodologyTools,
   ...smartSetupTools,
-  ...codeIntelligenceTools
+  ...codeIntelligenceTools,
+  ...workLocationTools
 };
 
 const EXTRA_TOOL_LIST = Object.entries(EXTRA_TOOLS).map(([name, tool]) => ({
@@ -165,7 +169,9 @@ const EXTRA_TOOL_LIST = Object.entries(EXTRA_TOOLS).map(([name, tool]) => ({
     name === 'ini_brain_spec_plan' ||
     name === 'ini_brain_spec_tasks' ||
     name === 'ini_brain_smart_setup_apply' ||
-    name === 'ini_brain_code_index'
+    name === 'ini_brain_code_index' ||
+    name === 'ini_brain_work_location_save' ||
+    name === 'ini_brain_record_comparison'
     ? localWriteAnnotations()
     : readOnlyAnnotations()
 }));
@@ -275,10 +281,16 @@ class IniBrainMcpServer {
       noteInitializeClient(params);
       return {
         protocolVersion: '2024-11-05',
-        capabilities: { tools: {} },
+        capabilities: { tools: {}, prompts: {} },
         serverInfo: { name: 'ini-brain-ai-universal', version: SERVER_VERSION },
         instructions: GOLDEN_PROMPT
       };
+    }
+    if (method === 'prompts/list') return { prompts: [{ name: 'ini-brain-start', description: 'Verify project, initialize brain, load context and resume safely.', arguments: [{ name: 'workspace', required: true }, { name: 'task', required: true }] }] };
+    if (method === 'prompts/get') {
+      if (params.name !== 'ini-brain-start') throw new McpError(ErrorCode.InvalidParams, 'Unknown prompt');
+      const supplied = params.arguments as Record<string, unknown> || {};
+      return { description: 'INI Brain startup protocol', messages: [{ role: 'user', content: { type: 'text', text: `${GOLDEN_PROMPT}\nProject: ${String(supplied.workspace || '')}\nTask: ${String(supplied.task || '')}` } }] };
     }
     if (method === 'tools/list') return { tools: TOOLS };
     if (method !== 'tools/call') throw new McpError(ErrorCode.MethodNotFound, `Unknown method: ${method}`);
@@ -295,7 +307,7 @@ class IniBrainMcpServer {
     const resolution = Object.freeze({
       workspace: ws,
       allowed: workspaceAllowed(args, ws),
-      trusted: isTrustedWorkspace(ws) && (!clientRootsUnresolved || typeof args.workspace === 'string')
+      trusted: workspaceAllowed(args, ws)
     });
     Object.defineProperty(args, REQUEST_WORKSPACE, { value: resolution });
     const diagnostic = name === 'ini_brain_status' || name === 'ini_brain_auto_brief';
@@ -358,7 +370,7 @@ class IniBrainMcpServer {
 
 async function status(args: Record<string, unknown>): Promise<Record<string, unknown>> {
   const workspace = getWorkspace(args);
-  const trusted = (args as RequestArgs)[REQUEST_WORKSPACE]?.trusted ?? (isTrustedWorkspace(workspace) && (!clientRootsUnresolved || typeof args.workspace === 'string'));
+  const trusted = (args as RequestArgs)[REQUEST_WORKSPACE]?.trusted ?? workspaceAllowed(args, workspace);
   const profile = trusted ? await new MemoryStore(workspace).buildProfile() : { totalMemories: 0 };
   const known = trusted ? [] : await listKnownProjects();
   return {
@@ -370,6 +382,7 @@ async function status(args: Record<string, unknown>): Promise<Record<string, unk
     }),
     client: detectedClient,
     serverVersion: SERVER_VERSION,
+    connection: { serverScript: __filename, nodeExecutable: process.execPath, transport: 'stdio', explicitWorkspaceRequired: clientRootsUnresolved || !clientWorkspaceRoot },
     brainDir: path.join(workspace, '.brain'),
     hasBrain: trusted && await exists(path.join(workspace, '.brain', 'metadata.json')),
     hasAgentGuide: trusted && await exists(path.join(workspace, 'AGENTS.md')),
@@ -484,7 +497,7 @@ async function suggestSkills(args: Record<string, unknown>): Promise<Record<stri
 async function autoBrief(args: Record<string, unknown>): Promise<string> {
   const workspace = getWorkspace(args);
   const task = typeof args.task === 'string' && args.task.trim() ? args.task : 'general project understanding';
-  const trusted = (args as RequestArgs)[REQUEST_WORKSPACE]?.trusted ?? (isTrustedWorkspace(workspace) && (!clientRootsUnresolved || typeof args.workspace === 'string'));
+  const trusted = (args as RequestArgs)[REQUEST_WORKSPACE]?.trusted ?? workspaceAllowed(args, workspace);
   const auto = AutoBackground.for(workspace);
   const fresh = trusted && !autoBackgroundDisabled()
     ? await auto.ensureFresh().catch(() => ({ scanned: false, reason: 'error' }))
@@ -618,7 +631,7 @@ function getWorkspace(args: RequestArgs): string {
 /** Explicit selection permits empty projects, but never bypasses unsafe-path checks. */
 function workspaceAllowed(args: Record<string, unknown>, workspace: string): boolean {
   if (typeof args.workspace === 'string') return isSafeExplicitWorkspace(workspace);
-  return !clientRootsUnresolved && isTrustedWorkspace(workspace);
+  return !clientRootsUnresolved && (clientWorkspaceRoot !== undefined ? isSafeExplicitWorkspace(workspace) : isTrustedWorkspace(workspace));
 }
 
 function workspaceProperty(): Record<string, unknown> {

@@ -1,6 +1,6 @@
 # AI Agent Operating Guide
 
-This repository contains INI Brain AI Universal version 3.4.1.
+This repository contains INI Brain AI Universal version 3.5.0.
 
 ## Required Reading
 

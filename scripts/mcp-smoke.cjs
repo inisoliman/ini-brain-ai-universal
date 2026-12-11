@@ -154,8 +154,8 @@ function runUntrustedWorkspaceCheck() {
   second.stdout.on('data', chunk => { out += chunk.toString('utf8'); });
   second.stderr.on('data', chunk => { err += chunk.toString('utf8'); });
   second.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })}\n`);
-  second.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'ini_brain_status', arguments: { workspace: foreign } } })}\n`);
-  second.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'ini_brain_auto_brief', arguments: { task: 'check', workspace: foreign } } })}\n`);
+  second.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'ini_brain_status', arguments: {} } })}\n`);
+  second.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'ini_brain_auto_brief', arguments: { task: 'check' } } })}\n`);
   setTimeout(() => {
     second.kill();
     const statusText = parseResponse(out, 2)?.result?.content?.[0]?.text;

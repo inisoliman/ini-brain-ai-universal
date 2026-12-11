@@ -22,6 +22,20 @@ async function main() {
   fs.mkdirSync(path.dirname(file));
   try {
     const store = new MemoryStore(root);
+    if (process.platform === 'win32') {
+      const promises = require('node:fs/promises');
+      const rename = promises.rename;
+      let attempts = 0;
+      promises.rename = async (...args) => {
+        attempts += 1;
+        if (attempts <= 2) throw Object.assign(new Error('transient Windows reader'), { code: 'EPERM' });
+        return rename(...args);
+      };
+      try { await store.save({ content: 'atomic replacement retries sharing contention' }); }
+      finally { promises.rename = rename; }
+      assert.equal(attempts, 3);
+      assert.equal((await store.listAll())[0].content, 'atomic replacement retries sharing contention');
+    }
     for (const bytes of (process.argv.includes('--concurrency-only') ? [] : ['{broken', '{"not":"an array"}', '[null]', '[{"content":42}]'])) {
       fs.writeFileSync(file, bytes);
       for (const action of [() => store.save({ content: 'must not erase' }), () => store.search('query'), () => compactMemories(root, { dryRun: false }), () => store.replaceAll([])]) {

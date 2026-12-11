@@ -1,13 +1,13 @@
-# Token Meter ? ???? ????????
+# عدّاد التوكن والتوفير التقديري
 
-## ?? ???
-???? ???? ?????? ???? ???????? ?????? ???? ?? ?????.
+يقدّر حجم النص محليًا، ولا يقرأ فواتير أو استهلاك برامج الذكاء الاصطناعي تلقائيًا.
+العد بالعربية تقديري كذلك، وقد يختلف عن tokenizer النموذج الفعلي.
 
-## ???????
-- `INI Brain: Show Token Savings Dashboard`
-- `INI Brain: Measure Current File Tokens`
-- `ini_brain_measure_tokens`
-- `ini_brain_savings_status`
+- `ini_brain_measure_tokens`: تقدير حجم نص.
+- `ini_brain_compare_tokens`: مقارنة نص أصلي ونص مختصر دون تسجيل.
+- `ini_brain_record_comparison`: تسجيل المقارنة صراحةً مع اسم الوضع.
+- `ini_brain_savings_status`: عرض المقارنات التقديرية المسجلة.
+- `INI Brain: Show Token Savings Dashboard`: عرض لوحة التقديرات.
 
-## ???????
-????? ??? ??????? ?? `.brain/savings-stats.json`.
+التاريخ محفوظ داخل `.brain/savings-stats.json`. لا نفترض سعرًا ثابتًا لأي
+نموذج؛ مرّر `costPer1K` بالسعر الحالي إذا أردت تقدير التكلفة.

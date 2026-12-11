@@ -28,6 +28,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
           ? message.id
           : undefined;
       if (!command) return;
+      if (!command.startsWith('iniBrain.')) return;
       void vscode.commands.executeCommand(command, message.payload);
     });
   }
@@ -59,7 +60,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   }
 
   private refresh(): void {
-    if (this.view) this.view.webview.html = this.render();
+    if (this.view) void this.view.webview.postMessage({ type: 'state', status: this.status, logs: this.logs, messages: this.chatMessages });
   }
 
   private render(): string {
@@ -202,7 +203,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       ${this.chatMessages.length ? this.chatMessages.map(message => `<div class="message ${message.role}">${escapeHtml(message.text)}</div>`).join('') : '<div class="message system">Describe the task, then choose Ask AI or Copy Task for Cline.</div>'}
     </div>
     <div class="composer">
-      <textarea id="askInput" placeholder="Example: inspect the project and prepare a safe plan for this feature..."></textarea>
+      <label for="askInput">Your task / مهمتك</label>
+      <textarea id="askInput" dir="auto" placeholder="Example: inspect the project and prepare a safe plan for this feature..."></textarea>
       <div class="composer-actions">
         <button class="btn primary" data-chat-command="iniBrain.askAI">Ask AI</button>
         <button class="btn secondary" data-chat-command="iniBrain.copyChatTaskForCline">Copy Task for Cline</button>
@@ -222,11 +224,35 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     const vscode = acquireVsCodeApi();
     const askChat = document.getElementById('askChat');
     const askInput = document.getElementById('askInput');
+    const savedState = vscode.getState() || {};
+    askInput.value = savedState.draft || '';
+    if (savedState.chatOpen) askChat.classList.add('open');
+    function persistComposer() { vscode.setState({ draft: askInput.value, chatOpen: askChat.classList.contains('open') }); }
+    askInput.addEventListener('input', persistComposer);
+    window.addEventListener('message', event => {
+      const state = event.data;
+      if (state?.type !== 'state') return;
+      const status = document.querySelector('.status');
+      status.textContent = state.status;
+      status.className = 'status ' + state.status.toLowerCase().replace(/\\s+/g, '-');
+      document.querySelector('.log').textContent = state.logs.join('\\n') || 'No logs yet.';
+      document.querySelector('.console-header .subtitle').textContent = state.logs.length + ' entries';
+      const messages = document.querySelector('.chat-messages');
+      messages.replaceChildren();
+      for (const item of state.messages) {
+        const row = document.createElement('div');
+        row.className = 'message ' + item.role;
+        row.dir = 'auto';
+        row.textContent = item.text;
+        messages.appendChild(row);
+      }
+    });
     document.querySelectorAll('button[data-command]').forEach(button => {
       button.addEventListener('click', () => {
         const command = button.getAttribute('data-command');
         if (command === 'openAskChat') {
           askChat?.classList.toggle('open');
+          persistComposer();
           askInput?.focus();
           return;
         }

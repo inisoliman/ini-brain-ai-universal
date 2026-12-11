@@ -6,3 +6,6 @@ dist/
 project_request.md
 upstream-archives/
 AGENTS.local.md
+.playwright-cli/
+output/
+*.vsix

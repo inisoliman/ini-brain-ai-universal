@@ -40,6 +40,7 @@ export interface BrainMetadata {
   lastFullScanAt?: string;
   totalFiles: number;
   hashes: Record<string, string>;
+  indexPolicyVersion?: number;
 }
 
 export interface ScanStats {

@@ -2,6 +2,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { BrainData, FileRecord } from './types';
 import { GUARD_SKILLS, buildGuardsQualitySection, renderGuardSkillFile } from './guardSkills';
+import { deployToAllAgents } from '../adapters/registry';
 
 interface SkillDefinition {
   id: string;
@@ -66,6 +67,10 @@ export class AgentGuideGenerator {
       fs.writeFile(path.join(codexSkillsDir, 'SKILL.md'), buildCodexSkill(), 'utf8'),
       ...guardWrites
     ]);
+    const deployments = await deployToAllAgents({ root: this.root, skillName: 'ini-brain-project-memory', skillBody: buildCodexSkill(), onlyInstalled: true });
+    for (const deployment of deployments) {
+      if (deployment.errors?.length) console.error(`[INI Brain] ${deployment.adapter} bootstrap preserved existing files: ${deployment.errors.join('; ')}`);
+    }
     return {
       agentsPath: 'AGENTS.md',
       compactContextPath: '.brain/compact_context.md',
@@ -260,7 +265,9 @@ function buildCodexSkill(): string {
     '4. Preview Smart Setup with `ini_brain_smart_setup_plan` when useful; never apply it without explicit user approval.',
     '5. Search memory when previous decisions may matter.',
     '6. For new projects or large features, follow `/constitution -> /specify -> /clarify -> /plan -> /tasks -> /implement`.',
-    '7. Save durable discoveries with `ini_brain_save_memory` after finishing.'
+    '7. Save durable discoveries with `ini_brain_save_memory` after finishing.',
+    'For hosts without roots, pass the current project workspace on EVERY MCP call; initialize a safe empty project with auto_brief.',
+    'External tests keep the same project identity. Save/get work locations with a sessionId; remembered locations never grant write access.'
   ].join('\n');
 }
 

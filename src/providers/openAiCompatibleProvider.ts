@@ -1,4 +1,5 @@
 import { AiProvider, AiProviderSettings } from './types';
+import { redactSecrets } from '../core/filePolicy';
 
 export class OpenAiCompatibleProvider implements AiProvider {
   readonly name = 'openai-compatible';
@@ -33,7 +34,7 @@ export class OpenAiCompatibleProvider implements AiProvider {
         signal: controller.signal
       });
       if (!response.ok) {
-        throw new Error(`AI provider failed ${response.status}: ${await response.text()}`);
+        throw new Error(`AI provider failed ${response.status}: ${redactSecrets(await response.text()).slice(0, 1000)}`);
       }
       const json = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
       return json.choices?.[0]?.message?.content?.trim() || '';

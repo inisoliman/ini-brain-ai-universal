@@ -4,6 +4,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { FileRecord, ProjectScanResult, ScanStats } from './types';
 import { detectLanguage, isIgnoredPath, isIgnoredSegment, isTextLike, normalizePath } from './pathUtils';
+import { FilePolicy, redactSecrets } from './filePolicy';
 
 const MAX_FILE_BYTES = 1024 * 1024 * 2;
 const MAX_INDEXED_FILES = 100_000;
@@ -19,12 +20,13 @@ export class ProjectScanner {
       skippedUnreadableFiles: 0
     };
     const files: Record<string, FileRecord> = {};
-    await this.walk(this.root, files, stats);
+    await this.walk(this.root, files, stats, new FilePolicy(this.root));
     return { files, stats };
   }
 
-  private async walk(dir: string, files: Record<string, FileRecord>, stats: ScanStats): Promise<void> {
-    if (Object.keys(files).length >= MAX_INDEXED_FILES) return;
+  private async walk(dir: string, files: Record<string, FileRecord>, stats: ScanStats, policy: FilePolicy): Promise<void> {
+    if (stats.indexedFiles >= MAX_INDEXED_FILES) return;
+    await policy.enter(dir);
     let entries: fssync.Dirent[];
     try {
       entries = await fs.readdir(dir, { withFileTypes: true });
@@ -34,12 +36,13 @@ export class ProjectScanner {
     }
 
     for (const entry of entries) {
+      if (stats.indexedFiles >= MAX_INDEXED_FILES) break;
       if (isIgnoredSegment(entry.name)) continue;
       const absolute = path.join(dir, entry.name);
       const relative = normalizePath(path.relative(this.root, absolute));
-      if (!relative || isIgnoredPath(relative)) continue;
+      if (!relative || policy.excludes(relative)) continue;
       if (entry.isDirectory()) {
-        await this.walk(absolute, files, stats);
+        await this.walk(absolute, files, stats, policy);
         continue;
       }
       if (!entry.isFile() || !isTextLike(relative)) continue;
@@ -64,12 +67,12 @@ export class ProjectScanner {
         path: relative,
         language: detectLanguage(relative),
         size: stat.size,
-        hash: crypto.createHash('sha256').update(content).digest('hex'),
-        imports: extractImports(content),
+        hash: crypto.createHash('sha256').update(relative.toLowerCase() === 'agents.md' ? content.replace(/<!-- INI:BRAIN:START -->[\s\S]*?<!-- INI:BRAIN:END -->/g, '') : content).digest('hex'),
+        imports: relative.endsWith('.py') ? extractMatches(content, /^\s*(?:from|import)\s+([\w.]+)/gm) : extractImports(content),
         exports: extractExports(content),
         classes: extractMatches(content, /\bclass\s+([A-Za-z_$][\w$]*)/g),
         functions: extractMatches(content, /\b(?:function\s+|const\s+|let\s+|var\s+)([A-Za-z_$][\w$]*)\s*(?:=|\()/g),
-        summary: summarizeContent(content),
+        summary: summarizeContent(redactSecrets(content)),
         updatedAt: new Date(stat.mtimeMs).toISOString()
       };
     } catch {

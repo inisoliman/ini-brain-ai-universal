@@ -51,7 +51,8 @@ function auditPublicDocs() {
     [/الإصدار:\s*2\./, 'old Arabic version header'],
     [/ini-brain-ai-universal-2\./, 'old VSIX filename'],
     [/C:\\Users\\helen/i, 'personal Windows path'],
-    [/â|ð|Ù|Ø/, 'mojibake encoding marker']
+    [/â|ð|Ù|Ø|\uFFFD/, 'mojibake encoding marker'],
+    [/\?{3,}/, 'unrecoverable question-mark text']
   ];
 
   for (const doc of docs) {

@@ -73,6 +73,7 @@ function mergeDuplicates(entries: MemoryEntry[]): MemoryEntry[] {
 }
 
 function canMerge(existing: MemoryEntry, candidate: MemoryEntry): boolean {
+  if (existing.origin?.startsWith('work-location:') || candidate.origin?.startsWith('work-location:')) return false;
   if (existing.kind !== candidate.kind) return false;
   if (!hasConceptOverlap(existing, candidate)) return false;
   if (existing.pinned && candidate.pinned) return false;

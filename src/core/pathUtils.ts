@@ -1,4 +1,5 @@
 import * as path from 'path';
+import * as fs from 'fs';
 
 const ignoredSegments = new Set([
   '.git',
@@ -108,24 +109,47 @@ export function detectLanguage(file: string): string {
 }
 
 export function isProtectedProjectPath(relativePath: string): boolean {
-  const normalized = normalizePath(relativePath);
-  return normalized === '.git' ||
-    normalized.startsWith('.git/') ||
-    normalized === '.brain' ||
-    normalized.startsWith('.brain/');
+  const normalized = path.posix.normalize(relativePath.replace(/\\/g, '/')).toLowerCase();
+  return normalized.split('/').some(segment => ['.git', '.brain'].includes(segment.replace(/[. ]+$/, '')));
 }
 
 export function safeResolve(root: string, relativePath: string): string {
-  if (!relativePath || path.isAbsolute(relativePath)) {
+  if (!relativePath || path.isAbsolute(relativePath) || /^[A-Za-z]:|^\\\\/.test(relativePath) || relativePath.includes('\0')) {
     throw new Error(`Invalid relative path: ${relativePath}`);
   }
   if (isProtectedProjectPath(relativePath)) {
     throw new Error(`Refusing to write protected path: ${relativePath}`);
   }
   const target = path.resolve(root, relativePath);
-  const rootWithSep = root.endsWith(path.sep) ? root : `${root}${path.sep}`;
-  if (target !== root && !target.startsWith(rootWithSep)) {
+  if (!isWithinDirectory(root, target) || target === path.resolve(root)) {
     throw new Error(`Refusing to access outside workspace: ${relativePath}`);
   }
+  const canonicalRoot = resolveExistingAncestor(path.resolve(root));
+  const canonicalTarget = resolveExistingAncestor(target);
+  if (!isWithinDirectory(canonicalRoot, canonicalTarget) || isProtectedProjectPath(path.relative(canonicalRoot, canonicalTarget))) {
+    throw new Error(`Refusing linked or protected destination: ${relativePath}`);
+  }
+  if (process.platform === 'win32' && relativePath.split(/[\\/]/).some(segment => /[:]|[. ]$/.test(segment) && segment !== '..' && segment !== '.')) {
+    throw new Error(`Invalid Windows destination: ${relativePath}`);
+  }
   return target;
+}
+
+export function isWithinDirectory(root: string, target: string): boolean {
+  const normalize = (name: string) => process.platform === 'win32' ? path.resolve(name).toLowerCase() : path.resolve(name);
+  const relative = path.relative(normalize(root), normalize(target));
+  return relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative));
+}
+
+export function resolveExistingAncestor(target: string): string {
+  try { return fs.realpathSync(target); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    // A dangling link must not become an unchecked future destination.
+    try { if (fs.lstatSync(target).isSymbolicLink()) throw new Error(`Dangling link: ${target}`); }
+    catch (statError) { if ((statError as NodeJS.ErrnoException).code !== 'ENOENT') throw statError; }
+    const parent = path.dirname(target);
+    if (parent === target) throw error;
+    return path.join(resolveExistingAncestor(parent), path.basename(target));
+  }
 }
