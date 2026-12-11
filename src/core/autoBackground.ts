@@ -1,5 +1,5 @@
 import { AgentGuideGenerator } from './agentGuide';
-import { BrainStore } from './brainStore';
+import { BrainStore, INDEX_POLICY_VERSION } from './brainStore';
 import { ProjectScanner } from './projectScanner';
 
 type RefreshResult = { scanned: boolean; reason: string };
@@ -29,7 +29,7 @@ export class AutoBackground {
     if (metadata && !metadata.hashes) return { scanned: false, reason: 'legacy-metadata' };
     const unchanged = metadata?.hashes && Object.keys(scan.files).length === Object.keys(metadata.hashes).length &&
       Object.values(scan.files).every(file => metadata.hashes[file.path] === file.hash);
-    if (unchanged && metadata.indexPolicyVersion === 2 && Date.now() - Date.parse(metadata.generatedAt) < maxAgeMs) return { scanned: false, reason: 'fresh' };
+    if (unchanged && metadata.indexPolicyVersion === INDEX_POLICY_VERSION && Date.now() - Date.parse(metadata.generatedAt) < maxAgeMs) return { scanned: false, reason: 'fresh' };
     const brain = await store.writeScan(scan);
     await new AgentGuideGenerator(this.workspace).generate(brain);
     return { scanned: true, reason: metadata ? 'files-changed' : 'missing' };

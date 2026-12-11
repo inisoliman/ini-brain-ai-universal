@@ -70,8 +70,8 @@ export class ProjectScanner {
         hash: crypto.createHash('sha256').update(relative.toLowerCase() === 'agents.md' ? content.replace(/<!-- INI:BRAIN:START -->[\s\S]*?<!-- INI:BRAIN:END -->/g, '') : content).digest('hex'),
         imports: relative.endsWith('.py') ? extractMatches(content, /^\s*(?:from|import)\s+([\w.]+)/gm) : extractImports(content),
         exports: extractExports(content),
-        classes: extractMatches(content, /\bclass\s+([A-Za-z_$][\w$]*)/g),
-        functions: extractMatches(content, /\b(?:function\s+|const\s+|let\s+|var\s+)([A-Za-z_$][\w$]*)\s*(?:=|\()/g),
+        classes: extractMatches(content, /\bclass\s+([\p{L}_$][\p{L}\p{N}\p{M}_$]*)/gu),
+        functions: extractMatches(content, /\b(?:function\s+|const\s+|let\s+|var\s+)([\p{L}_$][\p{L}\p{N}\p{M}_$]*)\s*(?:=|\()/gu),
         summary: summarizeContent(redactSecrets(content)),
         updatedAt: new Date(stat.mtimeMs).toISOString()
       };
@@ -98,9 +98,9 @@ function extractImports(content: string): string[] {
 function extractExports(content: string): string[] {
   const names = new Set<string>();
   const patterns = [
-    /export\s+(?:async\s+)?(?:function|class|const|let|var|interface|type|enum)\s+([A-Za-z_$][\w$]*)/g,
-    /module\.exports\.([A-Za-z_$][\w$]*)/g,
-    /exports\.([A-Za-z_$][\w$]*)/g
+    /export\s+(?:async\s+)?(?:function|class|const|let|var|interface|type|enum)\s+([\p{L}_$][\p{L}\p{N}\p{M}_$]*)/gu,
+    /module\.exports\.([\p{L}_$][\p{L}\p{N}\p{M}_$]*)/gu,
+    /exports\.([\p{L}_$][\p{L}\p{N}\p{M}_$]*)/gu
   ];
   for (const pattern of patterns) {
     for (const match of content.matchAll(pattern)) names.add(match[1]);

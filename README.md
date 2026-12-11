@@ -2,9 +2,9 @@
 
 Local-first AI productivity platform for VS Code and MCP clients. INI Brain scans a workspace, builds a durable `.brain/` knowledge base, generates `AGENTS.md`, exposes focused project context through MCP, and helps multiple coding agents share the same workflow, memories, quality guards, project map, and code-intelligence tools.
 
-Current version: **3.5.0**.
+Current version: **3.6.0**.
 
-Release checks and continuation: [3.5.0 changes](docs/release-3.5.0.md),
+Release checks and continuation: [3.6.0 changes](docs/release-3.6.0.md),
 [client connections](docs/CLIENT_COMPATIBILITY.md),
 [implementation plan](docs/IMPLEMENTATION_PLAN.md), and
 [maintenance/resume ledger](docs/PROJECT_STATUS.md).
@@ -77,41 +77,17 @@ powershell -ExecutionPolicy Bypass -File .\scripts\install-all.ps1
 
 The installer verifies Node.js, installs dependencies only when missing, builds, then safely configures detected selected Codex, Claude Desktop, Cline and OpenCode clients. Select targets with `-Clients opencode` or a PowerShell array. The VS Code extension also detects Claude Code, Gemini CLI, Cursor, Kilo Code and Roo Code. Existing servers, custom env/options and permissions are preserved, originals are backed up, and malformed configs are refused unchanged. JSONC and complex TOML require a manual merge rather than a lossy rewrite. ZadLoop is selectable for a verified manual command/args export; automatic profile merge is unsupported. See [3.4.0 compatibility and Arabic quick start](docs/release-3.4.0.md), [OpenCode](docs/install-opencode.md), and [ZadLoop](docs/install-zadloop.md).
 
-## ZadLoop / DeepSeek Harness (الإعداد اليدوي)
+## ZadLoop / DeepSeek Harness
 
-يستخدم ZadLoop (DeepSeek Harness) إضافة `@deepseek-ai/dsh-mcp-client` لتشغيل خوادم MCP. الحزمة المثبَّتة داخل ZadLoop موثوقة كمرجع للحقول المدعومة، لكن الإعداد نفسه يدوي لأن الدمج التلقائي في الملف الشخصي غير مدعوم. الخطوات التالية مُتحقَّق منها على الجهاز المضيف.
+Edit the existing INI Brain MCP launch inside ZadLoop. Set the command to the
+absolute Node executable followed by the installed `dist/mcp/server.js` path,
+and the working directory to that installed package. Export exact fields with
+`node dist/mcp/connection.js`. Installing a VSIX does not update a separate launch.
+Do not add duplicate entries or edit the active harness profile behind the app.
 
-1. **أغلق تطبيق ZadLoop تماماً** قبل أي تعديل. الملف الحيّ للمسات الشخصية هو `%APPDATA%\ZadLoop\harness\profiles\<profile>\cordis.yml` (عادةً يكون `root` فارغاً `[]`)، والملف الذي يُعدَّل فعلياً هو `cordis.patch.yml` في نفس المجلد. لا تعدّل ملفات ZadLoop الأخرى.
-
-2. **انسخ `cordis.patch.yml` احتياطياً أولاً** إلى ملف مثل `cordis.patch.yml.bak`. الاسترجاع لاحقاً يتم بإعادة هذا النسخة مع إغلاق ZadLoop.
-
-3. استبدل **فقط** إدخال `ini-brain` الموجود مسبقاً (إدخال `- insert:` واحد بالمعرف `mcp-ini-brain` و`name: '@deepseek-ai/dsh-mcp-client'`): أزل الإدخال القديم وألصق الإدخال الصحيح بدلاً منه — بلا تكرار لـ `serverName: ini_brain` أو `namespace ini_brain` — مع الإبقاء على كل الإعدادات الأخرى كما هي دون مساس، ومنها `personaSuffix` الموجود في `dsh-system-prompt` الذي يطلب من النموذج تمرير مسار مشروع المحادثة في كل استدعاء:
-
-   ```yaml
-   - insert:
-       - id: mcp-ini-brain
-         name: '@deepseek-ai/dsh-mcp-client'
-         config:
-           serverName: ini_brain
-           transport: stdio
-           command: node
-           args: ['C:/path/to/ini-brain-ai-universal/dist/mcp/server.js']
-           toolCallTimeoutMs: 120000
-   ```
-
-4. **صحّح مسار `args`:** تثبيت VSIX جديد لا يحدّث مسار `args` المُعدّ يدوياً. المسار يجب أن يشير إلى نسخة checkout المبنية (`dist/mcp/server.js`) أو إلى مجلد الإضافة المثبتة حديثاً، لا إلى مجلد إضافة قديمة مثل `...-3.3.0`. احذف أيضاً أي متغير بيئة `INI_BRAIN_WORKSPACE` في الإدخال لو كان يشير إلى مجلد تطبيق ZadLoop، لأنه يجعل الخادم يعمل على مجلد التطبيق بدل مشروعك.
-
-5. `startupTimeoutMs` ليست حقلاً مدعوماً في `@deepseek-ai/dsh-mcp-client`، بينما `toolCallTimeoutMs` مدعوم وموثق — لا تضف `startupTimeoutMs`.
-
-6. أعد تشغيل ZadLoop، افتح محادثة جديدة، ثم تحقق بأمر التشخيص:
-
-   ```powershell
-   node scripts/doctor-zadloop.cjs --server "C:/path/to/ini-brain-ai-universal/dist/mcp/server.js" --workspace "C:/path/to/your-project" --expect-version 3.5.0
-   ```
-
-   النتيجة المتوقعة: `Result: OK` ورمز خروج 0. للتراجع: أغلق ZadLoop واستعد نسخة `cordis.patch.yml` الاحتياطية.
-
-ملاحظة: ZadLoop لا يرسل مسارات المشروع (roots) في المصافحة، لذا كل استدعاء أداة على هذا الجهاز يجب أن يمرر `workspace` صريحاً بمشروع المحادثة. التفاصيل الكاملة في [docs/install-zadloop.md](docs/install-zadloop.md).
+Pass the conversation project's `workspace` on every tool call. The launch's
+working directory is the server package, not the user's selected project.
+See [ZadLoop setup and verification](docs/install-zadloop.md).
 
 Optional and skip flags:
 
@@ -235,31 +211,36 @@ loaded only when an agent selects the matching workflow.
 
 ## Code Intelligence
 
-INI Brain exposes one stable MCP surface and selects the strongest local engine automatically:
+Task context ranks indexed file paths, extracted symbols and short summaries.
+It splits camelCase identifiers, ignores common request words, and expands a
+small explicit Arabic/English programming vocabulary. Strong matches can include
+one hop of dependencies/dependents, with reasons. Exact file paths take priority;
+no-match queries return guidance rather than unrelated files. This is deterministic
+lexical retrieval, not general translation or embedding-based semantic search.
+
+`ini_brain_get_context` uses the local index and preserves the context budget.
+`ini_brain_explain` and `ini_brain_impact` expose file relationships. The agent
+must inspect the selected code before editing; initialization instructions guide
+this workflow but cannot enforce model compliance. Refresh checks still scan
+eligible local files; this release reduces model context, not all disk scanning.
+
+The separate Code Intelligence tools select a local engine:
 
 ```text
-Agent
-  -> INI Brain MCP
-      -> Primary: codebase-memory-mcp, when installed and available
-      -> Fallback: INI Brain Lite Graph, always available
+Agent -> INI Brain MCP
+          -> codebase-memory-mcp, when installed and the operation succeeds
+          -> INI Brain Lite Graph fallback
 ```
 
-The advanced engine is optional. INI Brain does not silently download or execute binaries. If `codebase-memory-mcp` is installed on PATH, INI Brain uses it for indexing, search, architecture, traces, changes, and graph queries. If it is not installed, INI Brain returns to the built-in Lite Graph and keeps working.
+The advanced engine remains optional and is never silently downloaded. Run
+`ini_brain_code_index` explicitly for the current project before advanced reads.
+The adapter supports the native 0.9.0 CLI contract and binds operations to the
+canonical indexed project path. `ini_brain_code_status` proves binary availability;
+the `provider` field on each operation proves which engine actually served it.
+Unsupported operations and native failures report their reason on fallback.
+Lite Graph search is literal text search and can still read multiple local files.
 
-Useful optional commands:
-
-```text
-ini_brain_code_status
-```
-
-```text
-ini_brain_code_index
-ini_brain_code_architecture
-```
-
-```text
-ini_brain_code_search: authentication middleware
-```
+See [focused retrieval, native search and limitations](docs/release-3.6.0.md).
 
 ## Upstream Vault
 
@@ -313,13 +294,13 @@ npm run package
 The VSIX output is:
 
 ```text
-ini-brain-ai-universal-3.5.0.vsix
+ini-brain-ai-universal-3.6.0.vsix
 ```
 
 Install in VS Code:
 
 ```powershell
-code --install-extension .\ini-brain-ai-universal-3.5.0.vsix --force
+code --install-extension .\ini-brain-ai-universal-3.6.0.vsix --force
 ```
 
 ## Safety Model

@@ -1,4 +1,22 @@
-# Reliability and interoperability release — 3.5.0
+# Task file discovery release — 3.6.0
+
+Approved follow-up: fix native Code Intelligence calls, improve deterministic
+task-file discovery, publish the version, update installed INI Brain clients,
+and export the new ZadLoop launch fields. Preserve unrelated client settings.
+
+## 3.6.0 acceptance
+
+- [x] Reproduce native search failure and lower-file symbol retrieval failure.
+- [x] Correct all supported native CLI operations and canonical project binding.
+- [x] Rank symbols/paths, limited Arabic aliases and bounded dependency neighbors.
+- [x] Verify explicit paths, source/example distinction, no-match and small budgets.
+- [x] Version code/docs together and align ZadLoop generated launch guidance.
+- [x] Run full verification and inspect the VSIX; publish the approved artifact
+  after these checks and follow hosted CI for the release commit.
+- [x] Update detected installed integrations, probe configured commands and export
+  ZadLoop manual launch paths. Vendor GUI reloads remain separate evidence.
+
+## Previous 3.5.0 reliability scope
 
 Approved scope: the December 2026 audit and the user's requirements for Arabic,
 project discovery, safe external test directories, continuity and MCP clients.

@@ -4,6 +4,7 @@ import { BrainData, BrainMetadata, DependencyGraph, FileRecord, ProjectMap, Proj
 import { writeAtomic } from './atomicFile';
 
 const BRAIN_VERSION = 1;
+export const INDEX_POLICY_VERSION = 3;
 
 export class BrainStore {
   readonly brainDir: string;
@@ -28,7 +29,7 @@ export class BrainStore {
       lastFullScanAt: new Date().toISOString(),
       totalFiles: projectMap.totalFiles,
       hashes: Object.fromEntries(Object.values(scan.files).map(file => [file.path, file.hash])),
-      indexPolicyVersion: 2
+      indexPolicyVersion: INDEX_POLICY_VERSION
     };
     await Promise.all([
       this.writeJson('project_map.json', projectMap),

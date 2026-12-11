@@ -30,21 +30,13 @@ function adapter(target: IntegrationAdapter['target'], displayName: string, desc
       if (target === 'zadloop') return [
         '# ZadLoop manual MCP setup',
         'Automatic global file merge is unsupported: no stable active-profile merge location has been verified.',
-        'Live profile: %APPDATA%/ZadLoop/harness/profiles/<profile>/cordis.yml (root usually []); edit cordis.patch.yml in the same folder with the app closed. Back it up first.',
-        'Replace ONLY the existing ini-brain insert entry (no duplicate serverName/namespace ini_brain) and keep every other setting, including the dsh-system-prompt personaSuffix:',
-        [
-          '- insert:',
-          '    - id: mcp-ini-brain',
-          "      name: '@deepseek-ai/dsh-mcp-client'",
-          '      config:',
-          '        serverName: ini_brain',
-          '        transport: stdio',
-          '        command: node',
-          `        args: ${JSON.stringify([serverScript])}`,
-          '        toolCallTimeoutMs: 120000'
-        ].join('\n'),
-        'Notes: installing the VSIX does not update an independently configured args path (point it at the built checkout or the newly installed extension folder, not a stale ...-3.3.0 folder); remove an INI_BRAIN_WORKSPACE env that resolves to the app directory; startupTimeoutMs is not a supported dsh-mcp-client field while toolCallTimeoutMs is.',
-        `Verify after restart, in a new conversation: node scripts/doctor-zadloop.cjs --server ${serverScript} --workspace <your project> --expect-version 3.5.0 (expect exit 0).`,
+        'Edit the existing INI Brain launch in ZadLoop: keep unrelated launches and record the previous command/working directory for rollback.',
+        `Command: "${process.execPath}" "${serverScript}"`,
+        'Working directory: the installed package containing dist/mcp/server.js. Export exact launch fields with node dist/mcp/connection.js.',
+        'Save and enable the launch. Do not add a duplicate entry or edit cordis.patch.yml behind the running app. Installing a VSIX does not update a separate launch path.',
+        'The conversation project must be passed as workspace on every call; do not pin INI_BRAIN_WORKSPACE to the server package or app directory.',
+        'For separate command/args fields use serverName=ini_brain, transport=stdio and toolCallTimeoutMs=120000. startupTimeoutMs is not a supported dsh-mcp-client field.',
+        `Verify the configured server: node scripts/doctor-zadloop.cjs --server "${serverScript}" --workspace <your project> --expect-version 3.6.0 (expect exit 0). Also verify connected status inside ZadLoop.`,
         'Use the shared root AGENTS.md; no ZadLoop-specific skills folder is assumed.',
         'Pass this conversation\'s explicit workspace on EVERY call; ZadLoop sends no project roots. Repeat after switching projects.'
       ].join('\n\n');

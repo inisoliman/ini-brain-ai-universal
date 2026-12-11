@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.6.0 — 2026-12-11
+
+- Locate task files using explicit paths, extracted symbols, Unicode/camelCase
+  words, bounded dependency neighbors and reasons. Add limited Arabic concept
+  aliases, suppress request noise, and report no match without arbitrary files.
+- Upgrade Unicode symbol extraction and refresh old hashed index policies.
+- Fix the optional codebase-memory-mcp 0.9.0 native CLI contracts, project-path
+  binding, structured input, result normalization and observable fallback.
+- Align ZadLoop generated guidance with its app-owned launch editor. Retain
+  explicit workspace selection, optional providers and bounded local context.
+
 ## 3.4.1 — 2026-10-27
 
 - Diagnose the real ZadLoop misconfiguration: a stale `...-3.3.0` `args` path still pointing at the old extension folder, an `INI_BRAIN_WORKSPACE` env resolving to the ZadLoop app folder, and an unsupported `startupTimeoutMs` field (dsh-mcp-client documents `toolCallTimeoutMs`, not `startupTimeoutMs`). Installing the VSIX does not update an independently configured `args` path.

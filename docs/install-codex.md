@@ -1,6 +1,6 @@
 # Install INI Brain AI Universal For Codex
 
-Version: 3.5.0
+Version: 3.6.0
 
 Codex can use INI Brain through two layers:
 

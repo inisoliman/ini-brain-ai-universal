@@ -1,12 +1,35 @@
 # Project continuation ledger
 
-Target: INI Brain AI Universal 3.5.0.
-State: approved fixes implemented and verified locally; VSIX 3.5.0 built.
+Target: INI Brain AI Universal 3.6.0.
+State: fixes implemented, full local verification passed, VSIX inspected,
+and detected installed INI Brain integrations updated and probed. Check GitHub
+for publication and hosted CI status; running clients still need reload/restart.
 Check the release tag and GitHub Actions for current publication and hosted CI
 results. Machine-specific deployment reports and configuration backups belong
 outside this public repository.
 
 ## Current work
+
+The approved 3.6.0 follow-up fixes the native 0.9.0 CLI contract and ranks file
+paths, symbols and dependency evidence for tasks, including limited Arabic
+concept aliases. It preserves bounded context and explicit workspace identity.
+Behavior regressions cover source definitions below summaries, explicit paths,
+documentation examples, Unicode, no-match guidance and small context budgets.
+Native fixture indexing, real source search, schema, trace and architecture were
+tested against the installed engine. `npm run verify` passed, including native
+contract limits/isolation, Unicode index-policy migration and all prior suites.
+The real repository index returned source search, architecture and trace through
+`provider=codebase-memory-mcp` without fallback. The VSIX excludes private and
+generated metadata and its packed JavaScript matches the verified build.
+VS Code and Antigravity IDE report extension 3.6.0; ten existing client profiles
+passed independent handshakes using their saved command, matching version and
+project. These probes do not establish vendor GUI reload or runtime adoption.
+ZadLoop remains a manual edit of its existing launch inside the app; exact fields
+are exported locally by the connection CLI. Backups and rollout evidence are
+kept outside the repository and must not be uploaded.
+Real client deployment and its private backups belong outside the repository.
+
+## Previous release evidence
 
 Phases P1-P8 of `docs/IMPLEMENTATION_PLAN.md` are complete for the local release.
 The baseline worktree was clean. Baseline 3.4.1 compile, full smoke suite and
@@ -37,7 +60,7 @@ failures. Existing passing tests must remain intact.
 - Final `npm run verify` passed: compile, full smoke suite including all new
   regressions, and public release audit. `npm run package` passed. Package contents
   were inspected for local/private/generated leaks and required new files.
-  Artifact: `ini-brain-ai-universal-3.5.0.vsix` in the checkout root.
+  Artifact: the previous 3.5.0 VSIX in the checkout root.
   Evidence logs are local `.release-*.log` files. Regenerate the package if any
   source or bundled documentation changes.
 

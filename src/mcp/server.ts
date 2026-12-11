@@ -19,7 +19,7 @@ import { smartSetupTools } from './tools/smartSetupTools';
 import { workLocationTools } from './tools/workLocationTools';
 import { fileUriToDirectory, isSafeExplicitWorkspace, isTrustedWorkspace, isUserHome, resolveWorkspace } from './workspace';
 
-const SERVER_VERSION = '3.5.0';
+const SERVER_VERSION = '3.6.0';
 
 interface DetectedClient {
   name: string;
@@ -99,7 +99,7 @@ const GOLDEN_PROMPT = [
   'INI Brain automatic protocol for every new conversation and coding task:',
   '1. Call ini_brain_status first. Verify that its workspace is the user\'s current project and report whether .brain exists. If the workspace is wrong, stop and resolve it before editing.',
   '2. Call ini_brain_auto_brief once with the current task to load AGENTS.md, compact context, runtime memory, and prior decisions.',
-  '3. Before editing files, call ini_brain_get_context with the user task to get a focused brief.',
+  '3. Before editing files, call ini_brain_get_context with the user task to get a focused brief. Use its matching symbols, paths and dependency reasons to choose files. If evidence is missing, use ini_brain_code_search with a symbol or technical term; inspect the selected code before editing. Advanced reads require ini_brain_code_index for this project first; do not treat an installed binary as proof of a successful search.',
   '4. If the project needs setup guidance, call ini_brain_smart_setup_plan and show the proposed plan. Never call ini_brain_smart_setup_apply until the user explicitly approves the selected packs.',
   '5. Use ini_brain_search_memory whenever past decisions or bugs may matter.',
   '6. Use ini_brain_explain on a file before changing it, and ini_brain_impact on the changed file list before finalizing.',

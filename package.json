@@ -2,7 +2,7 @@
   "name": "ini-brain-ai-universal",
   "displayName": "INI Brain AI Universal",
   "description": "Local-first AI productivity platform: project memory, token savings (Caveman+Ponytail), Spec-Driven Development, knowledge graph, and universal adapter for Claude/Codex/Cline/Kilo Code/Roo Code/Cursor/Windsurf/Antigravity/Gemini/Copilot/OpenCode/Kimi/Kiro and any MCP client.",
-  "version": "3.5.0",
+  "version": "3.6.0",
   "publisher": "ini-brain",
   "license": "MIT",
   "engines": {
@@ -266,7 +266,8 @@
     "smoke:adapters": "node scripts/adapters-smoke.cjs",
     "smoke:updater": "node scripts/updater-smoke.cjs",
     "smoke:upstream-vault": "node scripts/upstream-vault-smoke.cjs",
-    "smoke:code-intelligence": "node scripts/code-intelligence-smoke.cjs",
+    "smoke:code-intelligence": "node scripts/code-intelligence-smoke.cjs && node scripts/code-intelligence-provider-smoke.cjs",
+    "smoke:context-retrieval": "node scripts/context-retrieval-smoke.cjs",
     "smoke:workflows": "node scripts/workflow-smoke.cjs",
     "smoke:engineering-workflow": "node scripts/engineering-workflow-smoke.cjs",
     "smoke:install-behavior": "node scripts/install-behavior-smoke.cjs",
@@ -277,7 +278,7 @@
     "smoke:reliability": "node scripts/reliability-release-smoke.cjs && node scripts/mcp-client-matrix-smoke.cjs && node scripts/extension-lifecycle-smoke.cjs",
     "verify": "npm run compile && npm run smoke:all && npm run audit:public",
     "audit:public": "node scripts/public-release-audit.cjs",
-    "smoke:all": "npm run test:workspace && npm run test:mcp-config && npm run smoke:doctor-zadloop && node scripts/memory-reliability-smoke.cjs && node scripts/mcp-isolation-smoke.cjs && node scripts/integration-reliability-smoke.cjs && node scripts/installer-safety-smoke.cjs && node scripts/scanner-worktrees-smoke.cjs && npm run smoke:json && npm run smoke:mcp && npm run smoke:memory && npm run smoke:savings && npm run smoke:adapters && npm run smoke:updater && npm run smoke:upstream-vault && npm run smoke:code-intelligence && npm run smoke:workflows && npm run smoke:engineering-workflow && npm run smoke:install-behavior && npm run smoke:smart-setup && npm run smoke:guide && npm run smoke:auto-mcp && npm run smoke:mcp-instructions && npm run smoke:reliability",
+    "smoke:all": "npm run test:workspace && npm run test:mcp-config && npm run smoke:doctor-zadloop && node scripts/memory-reliability-smoke.cjs && node scripts/mcp-isolation-smoke.cjs && node scripts/integration-reliability-smoke.cjs && node scripts/installer-safety-smoke.cjs && node scripts/scanner-worktrees-smoke.cjs && npm run smoke:json && npm run smoke:mcp && npm run smoke:memory && npm run smoke:savings && npm run smoke:adapters && npm run smoke:updater && npm run smoke:upstream-vault && npm run smoke:code-intelligence && npm run smoke:context-retrieval && npm run smoke:workflows && npm run smoke:engineering-workflow && npm run smoke:install-behavior && npm run smoke:smart-setup && npm run smoke:guide && npm run smoke:auto-mcp && npm run smoke:mcp-instructions && npm run smoke:reliability",
     "package": "vsce package --no-dependencies",
     "vscode:prepublish": "npm run compile"
   },

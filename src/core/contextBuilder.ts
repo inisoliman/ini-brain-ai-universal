@@ -3,6 +3,7 @@ import * as path from 'path';
 import { MemoryStore } from './memoryStore';
 import { BrainStore } from './brainStore';
 import { redactSecrets } from './filePolicy';
+import { formatTaskFiles, rankTaskFiles } from './taskRetrieval';
 
 export class ContextBuilder {
   constructor(private readonly root: string) {}
@@ -14,7 +15,8 @@ export class ContextBuilder {
     const contents = await Promise.all(names.map(name => readText(path.join(brainDir, name))));
     const memory = await new MemoryStore(this.root).buildContext(task, Math.floor(budget * 0.18));
     const brain = await new BrainStore(this.root).readBrain();
-    const compact = brain ? relevantFiles(brain.files, task, maxFiles) : await readText(path.join(brainDir, 'compact_context.md'));
+    const compact = brain ? formatTaskFiles(rankTaskFiles(brain.files, brain.dependencies, task, { maxFiles, workspace: this.root }), Math.floor(budget * 0.30) - 24)
+      : await readText(path.join(brainDir, 'compact_context.md'));
     const sections = [
       ['Quality Gates', contents[0], 0.12], ['Workflow', contents[1], 0.10],
       ['Decisions', contents[2], 0.08], ['Tasks', contents[3], 0.06],
@@ -28,15 +30,6 @@ export class ContextBuilder {
     });
     return `${header}${blocks.join('\n')}</ini-brain-context>`.slice(0, budget);
   }
-}
-
-function relevantFiles(files: Record<string, import('./types').FileRecord>, task: string, maxFiles: number): string {
-  const words = task.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}_./-]+/gu) || [];
-  const ranked = Object.values(files).map(file => ({ file, score: words.reduce((sum, word) =>
-    sum + (file.path.toLowerCase().includes(word) ? 8 : 0) + (file.summary.toLowerCase().includes(word) ? 1 : 0), 0)
-    + (/^src\//.test(file.path) ? 2 : 0) - (/^docs\/plans\//.test(file.path) ? 20 : 0) }));
-  return ranked.sort((a, b) => b.score - a.score || a.file.path.localeCompare(b.file.path)).slice(0, Math.max(1, Math.min(80, Math.floor(maxFiles))))
-    .map(({ file }) => `### ${file.path}\nUpdated: ${file.updatedAt}\n${file.summary.slice(0, 700)}`).join('\n\n');
 }
 
 async function readText(file: string): Promise<string> {

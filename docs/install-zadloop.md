@@ -1,6 +1,6 @@
 # ZadLoop integration
 
-Version: 3.5.0
+Version: 3.6.0
 
 ZadLoop manages MCP launches in its app. Update the existing INI Brain launch
 there rather than adding a second entry to a harness YAML profile. Automatic
@@ -30,7 +30,7 @@ profile installation is unsupported because the app owns the active settings.
 6. Check the configured script from the checkout:
 
 ```powershell
-node scripts/doctor-zadloop.cjs --server "C:/path/to/ini-brain-ai-universal/dist/mcp/server.js" --workspace "C:/path/to/your-project" --expect-version 3.5.0
+node scripts/doctor-zadloop.cjs --server "C:/path/to/ini-brain-ai-universal/dist/mcp/server.js" --workspace "C:/path/to/your-project" --expect-version 3.6.0
 ```
 
 Expected: `Result: OK` and exit code 0. This checks the server and project
