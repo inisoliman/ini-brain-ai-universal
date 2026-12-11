@@ -5,6 +5,7 @@
  */
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import { writeAtomic } from '../core/atomicFile';
 
 export interface TokenStats {
   totalTokens: number;
@@ -27,8 +28,7 @@ export interface TokenComparison {
   estimatedReductionPercent: number;
 }
 
-const DEFAULT_INPUT_COST_PER_1K = 0.003;  // gpt-4.1 input
-const DEFAULT_OUTPUT_COST_PER_1K = 0.012; // gpt-4.1 output
+const DEFAULT_INPUT_COST_PER_1K = 0; // No model price is assumed; callers supply current pricing.
 
 export function countTokens(text: string): number {
   if (!text) return 0;
@@ -67,13 +67,27 @@ export async function measureFile(filePath: string): Promise<TokenStats> {
 const STATS_FILE = '.brain/savings-stats.json';
 
 export async function recordSavings(root: string, record: SavingsRecord): Promise<void> {
+  if (!Number.isFinite(record.tokensSaved) || record.tokensSaved < 0 || !Number.isFinite(record.costSavedUsd) || record.costSavedUsd < 0) throw new Error('Invalid estimated savings.');
+  const lock = path.join(root, '.brain', 'savings-stats.lock');
+  await fs.mkdir(path.dirname(lock), { recursive: true });
+  let handle: Awaited<ReturnType<typeof fs.open>> | undefined;
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    try { handle = await fs.open(lock, 'wx'); break; }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; await new Promise(resolve => setTimeout(resolve, 25)); }
+  }
+  if (!handle) throw new Error('Savings history is busy. Retry later.');
+  try { await appendSavings(root, record); }
+  finally { await handle.close(); await fs.unlink(lock); }
+}
+
+async function appendSavings(root: string, record: SavingsRecord): Promise<void> {
   const file = path.join(root, STATS_FILE);
   let history: SavingsRecord[] = [];
   try {
     const raw = await fs.readFile(file, 'utf8');
     history = JSON.parse(raw);
-    if (!Array.isArray(history)) history = [];
-  } catch { /* file missing */ }
+    if (!Array.isArray(history)) throw new Error('Invalid savings history.');
+  } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
 
   // Aggregate by date+mode
   const existing = history.find(h => h.date === record.date && h.mode === record.mode);
@@ -89,18 +103,17 @@ export async function recordSavings(root: string, record: SavingsRecord): Promis
   }
 
   await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file, JSON.stringify(history, null, 2), 'utf8');
+  await writeAtomic(file, JSON.stringify(history, null, 2));
 }
 
 export async function readSavingsHistory(root: string): Promise<SavingsRecord[]> {
   const file = path.join(root, STATS_FILE);
   try {
     const raw = await fs.readFile(file, 'utf8');
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) throw new Error('Invalid savings history: expected an array.');
+    return parsed;
+  } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error; }
 }
 
 export function summarizeSavings(history: SavingsRecord[]): {
@@ -112,8 +125,8 @@ export function summarizeSavings(history: SavingsRecord[]): {
   const summary = {
     totalTokensSaved: 0,
     totalCostSavedUsd: 0,
-    byMode: {} as Record<string, { tokens: number; cost: number }>,
-    byDate: {} as Record<string, { tokens: number; cost: number }>,
+    byMode: Object.create(null) as Record<string, { tokens: number; cost: number }>,
+    byDate: Object.create(null) as Record<string, { tokens: number; cost: number }>,
   };
   for (const r of history) {
     summary.totalTokensSaved += r.tokensSaved;

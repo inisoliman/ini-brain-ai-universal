@@ -1,4 +1,5 @@
 import { KnowledgeGraph, EdgeKind } from './knowledgeGraph';
+import { createHash } from 'crypto';
 
 const KIND_STYLES: Record<EdgeKind, string> = {
   EXTRACTED: '-->|extracted|',
@@ -7,7 +8,7 @@ const KIND_STYLES: Record<EdgeKind, string> = {
 };
 
 function sanitizeId(id: string): string {
-  return id.replace(/[^a-zA-Z0-9_]/g, '_').slice(0, 60);
+  return `n_${createHash('sha256').update(id).digest('hex').slice(0, 24)}`;
 }
 
 export function renderMermaid(graph: KnowledgeGraph, opts: { maxNodes?: number } = {}): string {
@@ -31,6 +32,9 @@ export function renderMermaid(graph: KnowledgeGraph, opts: { maxNodes?: number }
 }
 
 export function renderMermaidHtml(mermaidSource: string, title = 'Knowledge Graph'): string {
+  const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  title = escape(title);
+  mermaidSource = escape(mermaidSource);
   return `<!DOCTYPE html>
 <html lang="en">
 <head>

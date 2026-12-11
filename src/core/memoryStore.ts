@@ -168,7 +168,7 @@ export function formatMemoryLine(entry: MemoryEntry): string {
 }
 
 export function tokenize(value: string): string[] {
-  return value.toLowerCase().split(/[^a-z0-9_\u0600-\u06ff]+/i).filter(token => token.length > 1);
+  return value.normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}\p{M}_]+/u).filter(token => token.length > 1);
 }
 
 export function scoreEntry(entry: MemoryEntry, queryTokens: string[]): MemorySearchResult {

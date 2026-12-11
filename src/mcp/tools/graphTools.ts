@@ -1,4 +1,4 @@
-import { buildCodeGraph, loadGraph, saveGraph, computeImpact } from '../../graph/knowledgeGraph';
+import { buildCodeGraph, saveGraph, computeImpact } from '../../graph/knowledgeGraph';
 
 export const graphTools = {
   ini_brain_graph_build: {
@@ -18,8 +18,7 @@ export const graphTools = {
       required: ['file'],
     },
     handler: async (args: { file: string }, root: string) => {
-      const graph = await loadGraph(root);
-      if (!graph) return { error: 'No graph built yet.' };
+      const graph = await buildCodeGraph(root);
       return computeImpact(graph, args.file);
     },
   },

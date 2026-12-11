@@ -34,3 +34,5 @@ out-pack/**
 .integration-reliability-*/**
 .installer-safety-*/**
 .scanner-worktrees-*/**
+.playwright-cli/**
+output/**

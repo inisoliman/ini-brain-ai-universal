@@ -11,3 +11,8 @@ Estimates token counts and savings using a local heuristic.
 
 ## Storage
 Savings history is stored in `.brain/savings-stats.json`.
+
+`ini_brain_record_comparison` explicitly records an estimate from supplied baseline
+and optimized texts. Counts use a heuristic, not provider billing. No model price
+is assumed: provide current `costPer1K` for a cost estimate. The dashboard does not
+automatically observe Codex, Claude or other clients' actual token usage.

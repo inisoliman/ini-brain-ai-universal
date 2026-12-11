@@ -206,7 +206,10 @@ async function installJson(client: ClientDescriptor, configPath: string, serverS
   if (!isRecord(current)) throw new Error('Invalid config: expected an object. Original unchanged.');
   const key = client.id === 'opencode' ? 'mcp' : 'mcpServers';
   if (key in current && !isRecord(current[key])) throw new Error(`Invalid ${key}: expected an object. Original unchanged.`);
-  const servers = (current[key] || {}) as Record<string, unknown>;
+  const serverContainer = (current[key] || {}) as Record<string, unknown>;
+  const nestedOpenCode = client.id === 'opencode' && 'servers' in serverContainer;
+  if (nestedOpenCode && !isRecord(serverContainer.servers)) throw new Error('Invalid OpenCode mcp.servers: expected an object. Original unchanged.');
+  const servers = nestedOpenCode ? serverContainer.servers as Record<string, unknown> : serverContainer;
   if (SERVER_KEY in servers && !isRecord(servers[SERVER_KEY])) throw new Error('Invalid INI Brain server entry. Original unchanged.');
   const existing = (servers[SERVER_KEY] || {}) as Record<string, unknown>;
   const defaults: Record<string, unknown> = client.id === 'opencode' ? { ...buildOpenCodeMcpConfig(serverScript) } : client.vscodeFamily
@@ -215,7 +218,8 @@ async function installJson(client: ClientDescriptor, configPath: string, serverS
   const entry = client.id === 'opencode'
     ? { ...defaults, ...existing, type: 'local', command: ['node', serverScript] }
     : { ...defaults, ...existing, command: 'node', args: [serverScript] };
-  const next = { ...current, [key]: { ...servers, [SERVER_KEY]: entry } };
+  const nextServers = { ...servers, [SERVER_KEY]: entry };
+  const next = { ...current, [key]: nestedOpenCode ? { ...serverContainer, servers: nextServers } : nextServers };
   if (JSON.stringify(next) === JSON.stringify(current)) return unchanged(client.id, configPath);
   await atomicConfigWrite(configPath, original, `${JSON.stringify(next, null, 2)}\n`);
   return installed(client.id, configPath);

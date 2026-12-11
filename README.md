@@ -2,7 +2,16 @@
 
 Local-first AI productivity platform for VS Code and MCP clients. INI Brain scans a workspace, builds a durable `.brain/` knowledge base, generates `AGENTS.md`, exposes focused project context through MCP, and helps multiple coding agents share the same workflow, memories, quality guards, project map, and code-intelligence tools.
 
-Current version: **3.4.1**.
+Current version: **3.5.0**.
+
+Release checks and continuation: [3.5.0 changes](docs/release-3.5.0.md),
+[client connections](docs/CLIENT_COMPATIBILITY.md),
+[implementation plan](docs/IMPLEMENTATION_PLAN.md), and
+[maintenance/resume ledger](docs/PROJECT_STATUS.md).
+Arabic continuation prompt: [استكمال المشروع](docs/CONTINUE_AR.md).
+
+Export exact MCP paths/configs with `node dist/mcp/connection.js`. Add
+`--check --workspace "C:/path/to/project"` for a real connection check.
 
 Repository: [github.com/inisoliman/ini-brain-ai-universal](https://github.com/inisoliman/ini-brain-ai-universal)
 
@@ -97,7 +106,7 @@ The installer verifies Node.js, installs dependencies only when missing, builds,
 6. أعد تشغيل ZadLoop، افتح محادثة جديدة، ثم تحقق بأمر التشخيص:
 
    ```powershell
-   node scripts/doctor-zadloop.cjs --server "C:/path/to/ini-brain-ai-universal/dist/mcp/server.js" --workspace "C:/path/to/your-project" --expect-version 3.4.1
+   node scripts/doctor-zadloop.cjs --server "C:/path/to/ini-brain-ai-universal/dist/mcp/server.js" --workspace "C:/path/to/your-project" --expect-version 3.5.0
    ```
 
    النتيجة المتوقعة: `Result: OK` ورمز خروج 0. للتراجع: أغلق ZadLoop واستعد نسخة `cordis.patch.yml` الاحتياطية.
@@ -304,13 +313,13 @@ npm run package
 The VSIX output is:
 
 ```text
-ini-brain-ai-universal-3.4.1.vsix
+ini-brain-ai-universal-3.5.0.vsix
 ```
 
 Install in VS Code:
 
 ```powershell
-code --install-extension .\ini-brain-ai-universal-3.4.1.vsix --force
+code --install-extension .\ini-brain-ai-universal-3.5.0.vsix --force
 ```
 
 ## Safety Model

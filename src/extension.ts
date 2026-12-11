@@ -5,9 +5,11 @@ import { AgentGuideGenerator } from './core/agentGuide';
 import { BrainStore } from './core/brainStore';
 import { ContextBuilder } from './core/contextBuilder';
 import { InsightBuilder } from './core/insightBuilder';
-import { readJsonFile, writeJsonFile } from './core/jsonUtils';
 import { MemoryStore, formatMemoryLine, parseCsvList } from './core/memoryStore';
-import { safeResolve } from './core/pathUtils';
+import { safeResolve, isWithinDirectory } from './core/pathUtils';
+import { prepareChanges, applyPreparedChanges, restoreChangeBatch } from './core/fileChanges';
+import { readWorkLocation, saveWorkLocation } from './core/workLocations';
+import { shouldCheckUpstream } from './core/upstreamSchedule';
 import { ProjectScanner } from './core/projectScanner';
 import { MemoryKind } from './core/types';
 import { buildMcpConfigJson } from './integrations/mcpConfig';
@@ -37,12 +39,6 @@ interface CodeChange {
   content?: string;
 }
 
-interface AppliedChange {
-  path: string;
-  action: CodeChange['action'];
-  backupPath?: string;
-}
-
 interface AutoModeOptions {
   root: string;
   context: vscode.ExtensionContext;
@@ -59,10 +55,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const sidebar = new SidebarProvider();
   context.subscriptions.push(vscode.window.registerWebviewViewProvider('iniBrain.sidebar', sidebar));
 
-  const root = getWorkspaceRoot();
+  let root = getWorkspaceRoot();
   if (!root) {
     sidebar.log('Open a workspace folder to use INI Brain AI.');
+    context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => {
+      if (getWorkspaceRoot()) void vscode.commands.executeCommand('workbench.action.reloadWindow');
+    }));
     return;
+  }
+  if (vscode.workspace.workspaceFolders!.length > 1) {
+    const selected = await vscode.window.showWorkspaceFolderPick({ placeHolder: 'Select the INI Brain project for this window' });
+    if (!selected) return;
+    root = selected.uri.fsPath;
   }
 
   const scanner = new ProjectScanner(root);
@@ -72,22 +76,32 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const onboarding = new ProjectOnboardingService(root);
   const contextBuilder = new ContextBuilder(root);
   const insights = new InsightBuilder();
+  let workspaceSelectionValid = true;
+  const registerCommand = (id: string, callback: (...args: any[]) => unknown): vscode.Disposable =>
+    vscode.commands.registerCommand(id, (...args: unknown[]) => {
+      if (!workspaceSelectionValid) throw new Error('Workspace changed; reload the window before running INI Brain commands.');
+      return callback(...args);
+    });
+  context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => {
+    workspaceSelectionValid = false;
+    void vscode.commands.executeCommand('workbench.action.reloadWindow');
+  }));
 
   context.subscriptions.push(
-    vscode.commands.registerCommand('iniBrain.scanProject', () => runWithStatus(sidebar, 'Scanning', async () => {
+    registerCommand('iniBrain.scanProject', () => runWithStatus(sidebar, 'Scanning', async () => {
       const scan = await scanner.scan();
       const brain = await brainStore.writeScan(scan);
       await agentGuide.generate(brain);
       sidebar.log(`Scanned ${scan.stats.indexedFiles} file(s).`);
       vscode.window.showInformationMessage('INI Brain scan completed.');
     })),
-    vscode.commands.registerCommand('iniBrain.rebuildBrain', () => runWithStatus(sidebar, 'Rebuilding', async () => {
+    registerCommand('iniBrain.rebuildBrain', () => runWithStatus(sidebar, 'Rebuilding', async () => {
       const scan = await scanner.scan();
       const brain = await brainStore.writeScan(scan);
       await agentGuide.generate(brain);
       sidebar.log(`Rebuilt project brain with ${scan.stats.indexedFiles} file(s).`);
     })),
-    vscode.commands.registerCommand('iniBrain.guidedSetup', () => runWithStatus(sidebar, 'Setup', async () => {
+    registerCommand('iniBrain.guidedSetup', () => runWithStatus(sidebar, 'Setup', async () => {
       const state = await onboarding.detect();
       sidebar.setOnboarding(state);
       if (state.kind === 'empty') {
@@ -99,7 +113,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       await onboarding.initializeOrRefresh();
       vscode.window.showInformationMessage('INI Brain guided setup completed.');
     })),
-    vscode.commands.registerCommand('iniBrain.smartSetupPreview', () => runWithStatus(sidebar, 'Smart setup', async () => {
+    registerCommand('iniBrain.smartSetupPreview', () => runWithStatus(sidebar, 'Smart setup', async () => {
       const plan = await createSmartSetupPlan(root);
       output.clear();
       output.appendLine(formatSmartSetupPlan(plan));
@@ -108,7 +122,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       const choice = await vscode.window.showInformationMessage('Smart setup plan is ready in Output.', 'Choose Packages');
       if (choice === 'Choose Packages') await vscode.commands.executeCommand('iniBrain.smartSetupApply');
     })),
-    vscode.commands.registerCommand('iniBrain.smartSetupApply', () => runWithStatus(sidebar, 'Smart setup', async () => {
+    registerCommand('iniBrain.smartSetupApply', () => runWithStatus(sidebar, 'Smart setup', async () => {
       const plan = await createSmartSetupPlan(root);
       const picked = await vscode.window.showQuickPick(
         plan.recommendations.map(item => ({
@@ -132,33 +146,33 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       sidebar.log(`Smart setup applied ${result.appliedPacks.length} pack(s), wrote ${result.writtenFiles.length} file(s).`);
       vscode.window.showInformationMessage('Smart project setup completed. See .brain/smart-setup.json for the report.');
     })),
-    vscode.commands.registerCommand('iniBrain.openVisualGuide', async () => {
+    registerCommand('iniBrain.openVisualGuide', async () => {
       const guide = vscode.Uri.file(path.join(context.extensionPath, 'docs', 'guide', 'index.html'));
       await vscode.env.openExternal(guide);
     }),
-    vscode.commands.registerCommand('iniBrain.generateAgentGuide', () => runWithStatus(sidebar, 'Generating', async () => {
+    registerCommand('iniBrain.generateAgentGuide', () => runWithStatus(sidebar, 'Generating', async () => {
       const scan = await scanner.scan();
       const brain = await brainStore.writeScan(scan);
       const result = await agentGuide.generate(brain);
       sidebar.log(`Generated ${result.agentsPath} and ${result.skillsIndexPath}.`);
     })),
-    vscode.commands.registerCommand('iniBrain.generateSkillsWorkflow', () => runWithStatus(sidebar, 'Generating', async () => {
+    registerCommand('iniBrain.generateSkillsWorkflow', () => runWithStatus(sidebar, 'Generating', async () => {
       const brain = await brainStore.readBrain() || await brainStore.writeScan(await scanner.scan());
       const result = await agentGuide.generate(brain);
       sidebar.log(`Generated workflow and ${result.generatedSkills.length} skill file(s).`);
     })),
-    vscode.commands.registerCommand('iniBrain.saveMemory', () => runWithStatus(sidebar, 'Ready', async () => saveMemory(memory, sidebar))),
-    vscode.commands.registerCommand('iniBrain.searchMemory', () => runWithStatus(sidebar, 'Ready', async () => searchMemory(memory, sidebar))),
-    vscode.commands.registerCommand('iniBrain.showProjectProfile', () => runWithStatus(sidebar, 'Ready', async () => showProjectProfile(root, memory))),
-    vscode.commands.registerCommand('iniBrain.copyMcpConfig', () => runWithStatus(sidebar, 'Ready', async () => {
+    registerCommand('iniBrain.saveMemory', () => runWithStatus(sidebar, 'Ready', async () => saveMemory(memory, sidebar))),
+    registerCommand('iniBrain.searchMemory', () => runWithStatus(sidebar, 'Ready', async () => searchMemory(memory, sidebar))),
+    registerCommand('iniBrain.showProjectProfile', () => runWithStatus(sidebar, 'Ready', async () => showProjectProfile(root, memory))),
+    registerCommand('iniBrain.copyMcpConfig', () => runWithStatus(sidebar, 'Ready', async () => {
       await vscode.env.clipboard.writeText(buildMcpConfigJson(root, getMcpServerScript()));
       sidebar.log('MCP config copied to clipboard.');
       vscode.window.showInformationMessage('INI Brain MCP config copied.');
     })),
-    vscode.commands.registerCommand('iniBrain.installIntegrations', () => runWithStatus(sidebar, 'Ready', async () => installIntegrations(root, sidebar))),
-    vscode.commands.registerCommand('iniBrain.configureProvider', () => runWithStatus(sidebar, 'Ready', async () => configureProvider(context, sidebar))),
-    vscode.commands.registerCommand('iniBrain.openSettings', () => showSettingsPanel(context, sidebar)),
-    vscode.commands.registerCommand('iniBrain.askAI', (chatRequest?: string) => runWithStatus(sidebar, 'AI Working', async () => {
+    registerCommand('iniBrain.installIntegrations', () => runWithStatus(sidebar, 'Ready', async () => installIntegrations(root, sidebar))),
+    registerCommand('iniBrain.configureProvider', () => runWithStatus(sidebar, 'Ready', async () => configureProvider(context, sidebar))),
+    registerCommand('iniBrain.openSettings', () => showSettingsPanel(context, sidebar)),
+    registerCommand('iniBrain.askAI', (chatRequest?: string) => runWithStatus(sidebar, 'AI Working', async () => {
       const request = chatRequest || await vscode.window.showInputBox({ prompt: 'What do you want to ask INI Brain AI?' });
       if (!request) return;
       sidebar.addChatMessage('user', request);
@@ -171,7 +185,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       sidebar.addChatMessage('assistant', summarizeForSidebar(answer));
       sidebar.log('AI answer generated. Check the Output panel.');
     })),
-    vscode.commands.registerCommand('iniBrain.copyChatTaskForCline', (chatRequest?: string) => runWithStatus(sidebar, 'Ready', async () => {
+    registerCommand('iniBrain.copyChatTaskForCline', (chatRequest?: string) => runWithStatus(sidebar, 'Ready', async () => {
       if (!chatRequest?.trim()) {
         vscode.window.showWarningMessage('Write your idea in Ask AI Chat first.');
         return;
@@ -181,21 +195,21 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       sidebar.addChatMessage('system', 'Task copied for Cline with INI Brain context.');
       sidebar.log('Ask AI chat task copied for Cline.');
     })),
-    vscode.commands.registerCommand('iniBrain.autoMode', () => runWithStatus(sidebar, 'AI Working', async () => {
+    registerCommand('iniBrain.autoMode', () => runWithStatus(sidebar, 'AI Working', async () => {
       const request = await vscode.window.showInputBox({ prompt: 'Describe the change. INI Brain will prepare an implementation plan.' });
       if (!request) return;
       await runAutoMode({ root, context, contextBuilder, sidebar, request, title: 'Auto Mode' });
     })),
-    vscode.commands.registerCommand('iniBrain.generateProject', () => runWithStatus(sidebar, 'AI Working', async () => generateProject(root, context, contextBuilder, sidebar))),
-    vscode.commands.registerCommand('iniBrain.copyContextForCline', () => runWithStatus(sidebar, 'Ready', async () => {
+    registerCommand('iniBrain.generateProject', () => runWithStatus(sidebar, 'AI Working', async () => generateProject(root, context, contextBuilder, sidebar))),
+    registerCommand('iniBrain.copyContextForCline', () => runWithStatus(sidebar, 'Ready', async () => {
       await vscode.env.clipboard.writeText(await contextBuilder.build('project architecture decisions workflow bugs preferences', 16000));
       sidebar.log('Compact context copied for Cline.');
       vscode.window.showInformationMessage('INI Brain context copied. Paste it into Cline before your prompt.');
     })),
-    vscode.commands.registerCommand('iniBrain.showMemoryProfile', () => runWithStatus(sidebar, 'Ready', async () => showMemoryProfile(memory, sidebar))),
-    vscode.commands.registerCommand('iniBrain.copyMcpConfigForCline', () => vscode.commands.executeCommand('iniBrain.copyMcpConfig')),
-    vscode.commands.registerCommand('iniBrain.installMcpForCline', () => runWithStatus(sidebar, 'Ready', async () => installMcpForCline(sidebar))),
-    vscode.commands.registerCommand('iniBrain.generateOnboarding', () => runWithStatus(sidebar, 'Ready', async () => {
+    registerCommand('iniBrain.showMemoryProfile', () => runWithStatus(sidebar, 'Ready', async () => showMemoryProfile(memory, sidebar))),
+    registerCommand('iniBrain.copyMcpConfigForCline', () => vscode.commands.executeCommand('iniBrain.copyMcpConfig')),
+    registerCommand('iniBrain.installMcpForCline', () => runWithStatus(sidebar, 'Ready', async () => installMcpForCline(sidebar))),
+    registerCommand('iniBrain.generateOnboarding', () => runWithStatus(sidebar, 'Ready', async () => {
       const brain = await brainStore.readBrain() || await brainStore.writeScan(await scanner.scan());
       const markdown = insights.buildOnboarding(brain);
       const outPath = path.join(root, '.brain', 'onboarding.md');
@@ -206,7 +220,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       output.show(true);
       sidebar.log('Onboarding guide generated: .brain/onboarding.md');
     })),
-    vscode.commands.registerCommand('iniBrain.explainFile', () => runWithStatus(sidebar, 'Ready', async () => {
+    registerCommand('iniBrain.explainFile', () => runWithStatus(sidebar, 'Ready', async () => {
       const editor = vscode.window.activeTextEditor;
       if (!editor) { vscode.window.showWarningMessage('Open a file in the editor first.'); return; }
       const brain = await brainStore.readBrain() || await brainStore.writeScan(await scanner.scan());
@@ -217,7 +231,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       output.show(true);
       sidebar.log(`Explained file: ${rel}${result.found ? '' : ' (not indexed)'}`);
     })),
-    vscode.commands.registerCommand('iniBrain.analyzeImpact', () => runWithStatus(sidebar, 'Ready', async () => {
+    registerCommand('iniBrain.analyzeImpact', () => runWithStatus(sidebar, 'Ready', async () => {
       const changed = await getGitChangedFiles(root);
       if (changed.length === 0) { vscode.window.showInformationMessage('No changed files detected via git.'); return; }
       const brain = await brainStore.readBrain() || await brainStore.writeScan(await scanner.scan());
@@ -227,16 +241,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       output.show(true);
       sidebar.log(`Impact analysis: ${result.changedFiles.length} changed, ${result.affectedFiles.length} affected, risk=${result.risk}.`);
     })),
-    vscode.commands.registerCommand('iniBrain.generateGuards', () => runWithStatus(sidebar, 'Generating', async () => {
+    registerCommand('iniBrain.generateGuards', () => runWithStatus(sidebar, 'Generating', async () => {
       const scan = await scanner.scan();
       const brain = await brainStore.writeScan(scan);
       const result = await agentGuide.generate(brain);
       sidebar.log(`Quality guards generated in skills dirs and ${result.qualityGatesPath}.`);
       vscode.window.showInformationMessage('INI Brain generated quality guards.');
     })),
-    vscode.commands.registerCommand('iniBrain.restoreBackup', () => runWithStatus(sidebar, 'Ready', async () => restoreBackup(root, sidebar))),
+    registerCommand('iniBrain.restoreBackup', () => runWithStatus(sidebar, 'Ready', async () => restoreBackup(root, sidebar))),
     // === Savings ===
-    vscode.commands.registerCommand('iniBrain.enableCaveman', async () => {
+    registerCommand('iniBrain.enableCaveman', async () => {
       const cfg = vscode.workspace.getConfiguration('iniBrain');
       const mode = (cfg.get<string>('caveman.mode') ?? 'full') as CavemanMode;
       await deployCavemanLocal({ root, mode });
@@ -250,13 +264,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
       vscode.window.showInformationMessage(`Caveman enabled (${mode}). Measure results for your prompts; savings vary by task and model.`);
     }),
-    vscode.commands.registerCommand('iniBrain.disableCaveman', async () => {
+    registerCommand('iniBrain.disableCaveman', async () => {
       await removeCavemanLocal(root);
       await removeFromAllAgents(root, 'caveman');
       await vscode.workspace.getConfiguration('iniBrain').update('caveman.enabled', false, vscode.ConfigurationTarget.Workspace);
       vscode.window.showInformationMessage('Caveman disabled.');
     }),
-    vscode.commands.registerCommand('iniBrain.enablePonytail', async () => {
+    registerCommand('iniBrain.enablePonytail', async () => {
       const cfg = vscode.workspace.getConfiguration('iniBrain');
       const mode = (cfg.get<string>('ponytail.mode') ?? 'full') as PonytailMode;
       await deployPonytailLocal({ root, mode });
@@ -270,29 +284,29 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
       vscode.window.showInformationMessage(`Ponytail enabled (${mode}). It favors smaller implementations; savings vary by task and model.`);
     }),
-    vscode.commands.registerCommand('iniBrain.disablePonytail', async () => {
+    registerCommand('iniBrain.disablePonytail', async () => {
       await removePonytailLocal(root);
       await removeFromAllAgents(root, 'ponytail');
       await vscode.workspace.getConfiguration('iniBrain').update('ponytail.enabled', false, vscode.ConfigurationTarget.Workspace);
       vscode.window.showInformationMessage('Ponytail disabled.');
     }),
-    vscode.commands.registerCommand('iniBrain.enableClaudeLean', async () => {
+    registerCommand('iniBrain.enableClaudeLean', async () => {
       await deployClaudeLeanLocal(root);
       await vscode.workspace.getConfiguration('iniBrain').update('claudeLean.enabled', true, vscode.ConfigurationTarget.Workspace);
       vscode.window.showInformationMessage('Claude Lean enabled.');
     }),
-    vscode.commands.registerCommand('iniBrain.disableClaudeLean', async () => {
+    registerCommand('iniBrain.disableClaudeLean', async () => {
       await removeClaudeLeanLocal(root);
       await vscode.workspace.getConfiguration('iniBrain').update('claudeLean.enabled', false, vscode.ConfigurationTarget.Workspace);
       vscode.window.showInformationMessage('Claude Lean disabled.');
     }),
-    vscode.commands.registerCommand('iniBrain.enableAllSavings', async () => {
+    registerCommand('iniBrain.enableAllSavings', async () => {
       await vscode.commands.executeCommand('iniBrain.enableCaveman');
       await vscode.commands.executeCommand('iniBrain.enablePonytail');
       await vscode.commands.executeCommand('iniBrain.enableClaudeLean');
       vscode.window.showInformationMessage('All savings enabled. Verify savings with token comparison or client usage data.');
     }),
-    vscode.commands.registerCommand('iniBrain.disableAllSavings', async () => {
+    registerCommand('iniBrain.disableAllSavings', async () => {
       await removeAllSavings(root);
       await removeFromAllAgents(root, 'caveman');
       await removeFromAllAgents(root, 'ponytail');
@@ -302,7 +316,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       await cfg.update('claudeLean.enabled', false, vscode.ConfigurationTarget.Workspace);
       vscode.window.showInformationMessage('All savings disabled.');
     }),
-    vscode.commands.registerCommand('iniBrain.switchSavingsLevel', async () => {
+    registerCommand('iniBrain.switchSavingsLevel', async () => {
       const skill = await vscode.window.showQuickPick(['caveman', 'ponytail'], { placeHolder: 'Which skill?' });
       if (!skill) return;
       const levels = skill === 'caveman' ? ['lite', 'full', 'ultra', 'wenyan'] : ['lite', 'full', 'ultra'];
@@ -311,7 +325,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       await vscode.workspace.getConfiguration('iniBrain').update(`${skill}.mode`, level, vscode.ConfigurationTarget.Workspace);
       await vscode.commands.executeCommand(skill === 'caveman' ? 'iniBrain.enableCaveman' : 'iniBrain.enablePonytail');
     }),
-    vscode.commands.registerCommand('iniBrain.showTokenDashboard', async () => {
+    registerCommand('iniBrain.showTokenDashboard', async () => {
       const history = await readSavingsHistory(root);
       const summary = summarizeSavings(history);
       const panel = vscode.window.createWebviewPanel(
@@ -319,22 +333,22 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       );
       panel.webview.html = `<!DOCTYPE html><html><body style="font-family:system-ui;padding:20px;background:#1e1e1e;color:#ddd">
         <h1>💰 Token Savings Dashboard</h1>
-        <h2>Total Saved: ${summary.totalTokensSaved.toLocaleString()} tokens</h2>
-        <h2>Cost Saved: ${summary.totalCostSavedUsd.toFixed(2)}</h2>
+        <p>Local estimates only. Automatic client usage measurement is not connected.</p><h2>Recorded estimated reduction: ${summary.totalTokensSaved.toLocaleString()} tokens</h2>
+        <h2>Recorded estimated cost reduction: $ ${summary.totalCostSavedUsd.toFixed(2)}</h2>
         <h3>By Mode</h3><pre>${JSON.stringify(summary.byMode, null, 2)}</pre>
       </body></html>`;
     }),
-    vscode.commands.registerCommand('iniBrain.measureFileTokens', async () => {
+    registerCommand('iniBrain.measureFileTokens', async () => {
       const editor = vscode.window.activeTextEditor;
       if (!editor) { vscode.window.showWarningMessage('Open a file first.'); return; }
       const stats = measureText(editor.document.getText());
       vscode.window.showInformationMessage(
-        `${path.basename(editor.document.fileName)}: ${stats.totalTokens} tokens, ~${stats.estimatedCostUsd.toFixed(4)}`
+        `${path.basename(editor.document.fileName)}: ~${stats.totalTokens} estimated tokens (local heuristic; no model price assumed)`
       );
     }),
     
     // === Spec-Kit ===
-    vscode.commands.registerCommand('iniBrain.specCreate', async () => {
+    registerCommand('iniBrain.specCreate', async () => {
       const name = await vscode.window.showInputBox({ prompt: 'Feature name' });
       if (!name) return;
       const desc = await vscode.window.showInputBox({ prompt: 'What & why' });
@@ -342,7 +356,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       const { specPath } = await createSpec({ root, featureName: name, description: desc });
       await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(specPath));
     }),
-    vscode.commands.registerCommand('iniBrain.specPlan', async () => {
+    registerCommand('iniBrain.specPlan', async () => {
       const specs = await listSpecs(root);
       if (!specs.length) { vscode.window.showWarningMessage('No specs.'); return; }
       const slug = await vscode.window.showQuickPick(specs, { placeHolder: 'Pick spec' });
@@ -352,7 +366,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       const p = await createPlan({ root, specSlug: slug, techStack: tech });
       await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(p));
     }),
-    vscode.commands.registerCommand('iniBrain.specTasks', async () => {
+    registerCommand('iniBrain.specTasks', async () => {
       const specs = await listSpecs(root);
       if (!specs.length) return;
       const slug = await vscode.window.showQuickPick(specs, { placeHolder: 'Pick spec' });
@@ -360,7 +374,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       const t = await createTasks({ root, specSlug: slug });
       await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(t));
     }),
-    vscode.commands.registerCommand('iniBrain.specImplement', async () => {
+    registerCommand('iniBrain.specImplement', async () => {
       const specs = await listSpecs(root);
       if (!specs.length) return;
       const slug = await vscode.window.showQuickPick(specs, { placeHolder: 'Pick spec' });
@@ -371,7 +385,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }),
 
     // === Engineering Workflow Pack ===
-    vscode.commands.registerCommand('iniBrain.enableEngineeringWorkflow', () => runWithStatus(sidebar, 'Generating', async () => {
+    registerCommand('iniBrain.enableEngineeringWorkflow', () => runWithStatus(sidebar, 'Generating', async () => {
       await deployEngineeringWorkflowLocal(root);
       for (const workflowSkill of ENGINEERING_WORKFLOW_SKILLS) {
         const body = await fs.readFile(path.join(root, '.brain', 'skills', `${workflowSkill.id}.md`), 'utf8');
@@ -380,7 +394,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       await vscode.workspace.getConfiguration('iniBrain').update('engineeringWorkflow.enabled', true, vscode.ConfigurationTarget.Workspace);
       vscode.window.showInformationMessage(`Engineering Workflow enabled with ${ENGINEERING_WORKFLOW_SKILLS.length} focused skills.`);
     })),
-    vscode.commands.registerCommand('iniBrain.disableEngineeringWorkflow', () => runWithStatus(sidebar, 'Ready', async () => {
+    registerCommand('iniBrain.disableEngineeringWorkflow', () => runWithStatus(sidebar, 'Ready', async () => {
       await removeEngineeringWorkflowLocal(root);
       await Promise.all(ENGINEERING_WORKFLOW_SKILLS.map(workflowSkill => removeFromAllAgents(root, workflowSkill.id)));
       await vscode.workspace.getConfiguration('iniBrain').update('engineeringWorkflow.enabled', false, vscode.ConfigurationTarget.Workspace);
@@ -388,12 +402,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     })),
     
     // === Graph ===
-    vscode.commands.registerCommand('iniBrain.buildKnowledgeGraph', () => runWithStatus(sidebar, 'Building graph', async () => {
+    registerCommand('iniBrain.buildKnowledgeGraph', () => runWithStatus(sidebar, 'Building graph', async () => {
       const graph = await buildCodeGraph(root);
       await saveGraph(root, graph);
       sidebar.log(`Graph: ${graph.nodes.length} nodes, ${graph.edges.length} edges.`);
     })),
-    vscode.commands.registerCommand('iniBrain.showKnowledgeGraph', async () => {
+    registerCommand('iniBrain.showKnowledgeGraph', async () => {
       let graph = await loadGraph(root);
       if (!graph) { graph = await buildCodeGraph(root); await saveGraph(root, graph); }
       const mermaid = renderMermaid(graph, { maxNodes: 60 });
@@ -401,7 +415,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       const panel = vscode.window.createWebviewPanel('iniBrainGraph', 'Knowledge Graph', vscode.ViewColumn.One, { enableScripts: true });
       panel.webview.html = html;
     }),
-    vscode.commands.registerCommand('iniBrain.findImpact', async () => {
+    registerCommand('iniBrain.findImpact', async () => {
       const editor = vscode.window.activeTextEditor;
       if (!editor) { vscode.window.showWarningMessage('Open a file.'); return; }
       let graph = await loadGraph(root);
@@ -418,7 +432,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }),
     
     // === Adapters ===
-    vscode.commands.registerCommand('iniBrain.installAllAgents', async () => {
+    registerCommand('iniBrain.installAllAgents', async () => {
       const detected = await detectInstalledAdapters(root);
       sidebar.log(`Detected: ${detected.map(d => d.id).join(', ')}`);
       const cfg = vscode.workspace.getConfiguration('iniBrain');
@@ -427,7 +441,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (cfg.get<boolean>('engineeringWorkflow.enabled')) await vscode.commands.executeCommand('iniBrain.enableEngineeringWorkflow');
       vscode.window.showInformationMessage(`Deployed to ${detected.length} agents.`);
     }),
-    vscode.commands.registerCommand('iniBrain.removeAllAgents', async () => {
+    registerCommand('iniBrain.removeAllAgents', async () => {
       const yes = await vscode.window.showWarningMessage('Remove all INI Brain skills from agents?', 'Yes', 'No');
       if (yes !== 'Yes') return;
       await removeFromAllAgents(root, 'caveman');
@@ -438,7 +452,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }),
     
     // === Updater ===
-    vscode.commands.registerCommand('iniBrain.checkUpstream', () => runWithStatus(sidebar, 'Checking', async () => {
+    registerCommand('iniBrain.checkUpstream', () => runWithStatus(sidebar, 'Checking', async () => {
       const checks = await checkAll(root);
       const updates = checks.filter(c => c.hasUpdate);
       sidebar.log(`Checked ${checks.length}. ${updates.length} updates.`);
@@ -452,9 +466,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         vscode.window.showInformationMessage(`Applied ${updates.length}.`);
       }
     })),
-    vscode.commands.registerCommand('iniBrain.applyUpstream', () =>
+    registerCommand('iniBrain.applyUpstream', () =>
       vscode.commands.executeCommand('iniBrain.checkUpstream')),
-    vscode.commands.registerCommand('iniBrain.configureAutoUpdate', async () => {
+    registerCommand('iniBrain.configureAutoUpdate', async () => {
       const cfg = vscode.workspace.getConfiguration('iniBrain');
       const enabled = await vscode.window.showQuickPick(['Yes', 'No'], { placeHolder: 'Enable auto-update?' });
       if (!enabled) return;
@@ -490,6 +504,23 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   );
 
   sidebar.log('INI Brain AI Universal activated.');
+  const checkScheduledUpdates = async () => {
+    const cfg = vscode.workspace.getConfiguration('iniBrain');
+    const key = `upstreamLastCheck:${root}`;
+    if (!shouldCheckUpstream({ enabled: cfg.get('autoUpdate.enabled', false), intervalHours: cfg.get('autoUpdate.intervalHours', 168), lastCheckMs: context.globalState.get(key, 0), nowMs: Date.now() })) return;
+    await context.globalState.update(key, Date.now());
+    try {
+      const checks = await checkAll(root);
+      const count = checks.filter(check => check.hasUpdate).length;
+      if (count) {
+        const choice = await vscode.window.showInformationMessage(`${count} upstream update(s) available.`, 'Review Updates');
+        if (choice) await vscode.commands.executeCommand('iniBrain.checkUpstream');
+      }
+    } catch (error) { sidebar.log(`Scheduled update check failed: ${error instanceof Error ? error.message : String(error)}`); }
+  };
+  const updateTimer = setInterval(() => void checkScheduledUpdates(), 60 * 60 * 1000);
+  context.subscriptions.push({ dispose: () => clearInterval(updateTimer) });
+  void checkScheduledUpdates();
   if (vscode.workspace.getConfiguration('iniBrain').get('mcp.autoInstall', true)) {
     void runAutomaticMcpInstall(sidebar);
   }
@@ -522,8 +553,9 @@ async function runAutoOnboarding(onboarding: ProjectOnboardingService, sidebar: 
       sidebar.setStatus('Ready');
       sidebar.log('Automatic project context refresh completed.');
     }
-    if (state.kind === 'empty') {
-      sidebar.log('Empty project detected. Run Guided Setup when ready.');
+    if (state.kind === 'empty' && !state.hasBrain) {
+      await onboarding.initializeOrRefresh();
+      sidebar.log('Empty project brain initialized. Generate Project remains an explicit action.');
     }
   } catch (error) {
     sidebar.setStatus('Error');
@@ -600,7 +632,7 @@ async function askWithProjectContext(context: vscode.ExtensionContext, contextBu
     apiKey: await context.secrets.get('iniBrain.apiKey'),
     requestTimeoutMs: cfg.get('requestTimeoutMs', 120000)
   });
-  const projectContext = await contextBuilder.build(request, cfg.get('maxContextFiles', 16) * 1200);
+  const projectContext = await contextBuilder.build(request, cfg.get<number>('maxContextFiles', 16) * 1200, cfg.get('maxContextFiles', 16));
   return provider.chat(
     'You are INI Brain AI inside VS Code. Use the project context, answer directly, avoid secrets, and prefer safe, minimal changes.',
     `${projectContext}\n\nUser request:\n${request}`
@@ -629,12 +661,14 @@ async function generateProject(root: string, context: vscode.ExtensionContext, c
 
 async function runAutoMode(opts: AutoModeOptions): Promise<void> {
   const { root, context, contextBuilder, sidebar, request, title } = opts;
+  const remembered = await readWorkLocation(root, 'vscode-auto-mode');
+  if (remembered.location) sidebar.log(`Last work location: ${remembered.location.directory} (exists: ${remembered.exists}; writes require approval).`);
   sidebar.log(`${title}: planning changes...`);
   const prompt = [
     'Prepare the safest minimal implementation for this request.',
     'If file edits are ready, include exactly one fenced JSON block using this schema:',
     '{"changes":[{"path":"relative/path","action":"create|update|delete","content":"complete file content for create/update"}]}',
-    'Use workspace-relative paths only. Do not modify .git, .brain/backups, secrets, API keys, or binary files.',
+    'Prefer workspace-relative paths. Absolute paths are allowed only for external test locations explicitly requested by the user; each requires approval. Never modify .git, .brain, secrets, API keys, or binary files.',
     'For update actions, provide the complete final file content.',
     '',
     'Request:',
@@ -642,6 +676,21 @@ async function runAutoMode(opts: AutoModeOptions): Promise<void> {
   ].join('\n');
   const answer = await askWithProjectContext(context, contextBuilder, prompt);
   const changes = extractChanges(answer);
+  const externalRoots: string[] = [];
+  for (const change of changes.filter(change => path.isAbsolute(change.path) && !isWithinDirectory(root, change.path))) {
+    const directory = path.dirname(change.path);
+    if (externalRoots.includes(directory)) continue;
+    const approval = await vscode.window.showWarningMessage(`Allow this Auto Mode operation to write in external test directory?\n${directory}`, { modal: true }, 'Allow This Operation');
+    if (approval !== 'Allow This Operation') throw new Error('External test directory was not authorized.');
+    externalRoots.push(directory);
+  }
+  const prepared = await prepareChanges(root, changes, externalRoots);
+  for (const change of prepared) {
+    if (change.action === 'delete') continue;
+    const before = await vscode.workspace.openTextDocument({ content: change.previous || '', language: 'plaintext' });
+    const after = await vscode.workspace.openTextDocument({ content: change.content!, language: 'plaintext' });
+    await vscode.commands.executeCommand('vscode.diff', before.uri, after.uri, `${title}: ${change.path}`, { preview: true });
+  }
 
   output.clear();
   output.appendLine(`# ${title}`);
@@ -668,53 +717,17 @@ async function runAutoMode(opts: AutoModeOptions): Promise<void> {
     return;
   }
 
-  const applied = await applyAutoModeChanges(root, changes);
+  const applied = await applyPreparedChanges(root, prepared, externalRoots);
+  for (const directory of externalRoots) {
+    try { await saveWorkLocation(root, { sessionId: 'vscode-auto-mode', directory, purpose: request }); }
+    catch (error) { sidebar.log(`Changes applied; work location could not be saved: ${error instanceof Error ? error.message : String(error)}`); }
+  }
   await pruneBackups(root, cfg.get<number>('backupRetention', 50));
   output.appendLine('');
   output.appendLine('# Applied Changes');
   output.appendLine(applied.map(c => `- ${c.action}: ${c.path}${c.backupPath ? ` (backup: ${c.backupPath})` : ''}`).join('\n'));
   output.show(true);
   sidebar.log(`${title}: applied ${applied.length} change(s).`);
-}
-
-async function applyAutoModeChanges(root: string, changes: CodeChange[]): Promise<AppliedChange[]> {
-  const applied: AppliedChange[] = [];
-  for (const change of changes) {
-    applied.push(await applyAutoModeChange(root, change));
-  }
-  return applied;
-}
-
-async function applyAutoModeChange(root: string, change: CodeChange): Promise<AppliedChange> {
-  const target = safeResolve(root, change.path);
-  const backupPath = await backupIfExists(root, target, change.path);
-
-  if (change.action === 'delete') {
-    await fs.rm(target, { force: true, recursive: false });
-    return { path: change.path, action: change.action, backupPath };
-  }
-
-  if (typeof change.content !== 'string') throw new Error(`Missing content for ${change.action}: ${change.path}`);
-  await fs.mkdir(path.dirname(target), { recursive: true });
-  await fs.writeFile(target, change.content, 'utf8');
-  return { path: change.path, action: change.action, backupPath };
-}
-
-async function backupIfExists(root: string, target: string, relativePath: string): Promise<string | undefined> {
-  let stat: Awaited<ReturnType<typeof fs.stat>>;
-  try {
-    stat = await fs.stat(target);
-  } catch (error) {
-    if (isErrorCode(error, 'ENOENT')) return undefined;
-    throw error;
-  }
-  if (!stat.isFile()) return undefined;
-  const safeName = relativePath.split(/[\\/]/).join('__');
-  const backupRel = path.posix.join('.brain', 'backups', `${Date.now()}-${safeName}`);
-  const backupAbs = path.join(root, backupRel);
-  await fs.mkdir(path.dirname(backupAbs), { recursive: true });
-  await fs.copyFile(target, backupAbs);
-  return backupRel;
 }
 
 function isErrorCode(error: unknown, code: string): boolean {
@@ -728,10 +741,6 @@ async function readDirectoryIfExists(dir: string): Promise<string[]> {
     if (isErrorCode(error, 'ENOENT')) return [];
     throw error;
   }
-}
-
-async function readJsonIfExists<T>(file: string, fallback: T): Promise<T> {
-  return readJsonFile(file, fallback);
 }
 
 async function readTextIfExists(file: string, fallback: string): Promise<string> {
@@ -760,10 +769,6 @@ async function writeIfMissing(file: string, content: string): Promise<void> {
 
 async function readText(file: string, fallback: string): Promise<string> {
   return readTextIfExists(file, fallback);
-}
-
-async function readJson<T>(file: string, fallback: T): Promise<T> {
-  return readJsonIfExists(file, fallback);
 }
 
 async function listBackupEntries(root: string): Promise<string[]> {
@@ -847,23 +852,10 @@ async function installMcpForCline(sidebar: SidebarProvider): Promise<void> {
   const settingsPath = getClineMcpSettingsPath();
   const ok = await vscode.window.showWarningMessage(`Install/update INI Brain MCP in Cline settings?\n\n${settingsPath}`, { modal: true }, 'Install');
   if (ok !== 'Install') return;
-  const current = await readJson<Record<string, unknown>>(settingsPath, {});
-  const currentServers = current.mcpServers && typeof current.mcpServers === 'object' && !Array.isArray(current.mcpServers)
-    ? current.mcpServers as Record<string, unknown>
-    : {};
-  const next = {
-    ...current,
-    mcpServers: {
-      ...currentServers,
-      'ini-brain-ai': {
-        command: 'node',
-        args: [getMcpServerScript()],
-        disabled: false,
-        autoApprove: []
-      }
-    }
-  };
-  await writeJsonFile(settingsPath, next);
+  const results = await autoInstallMcpClients({ serverScript: getMcpServerScript(), clients: ['cline'] });
+  const failure = results.find(result => result.status === 'error');
+  if (failure) throw new Error(failure.message);
+  if (!results.some(result => result.status === 'installed' || result.status === 'unchanged')) throw new Error('Cline settings were not detected; use the exported MCP config.');
   sidebar.log(`INI Brain MCP installed for Cline: ${settingsPath}`);
   vscode.window.showInformationMessage('INI Brain MCP installed for Cline. Reload Cline MCP servers or reload VS Code.');
 }
@@ -881,19 +873,8 @@ function getClineMcpSettingsPath(): string {
 }
 
 async function getGitChangedFiles(root: string): Promise<string[]> {
-  const { exec } = await import('child_process');
-  return new Promise(resolve => {
-    exec('git status --porcelain', { cwd: root, windowsHide: true }, (error, stdout) => {
-      if (error) { resolve([]); return; }
-      const files = stdout
-        .split(/\r?\n/)
-        .map(line => line.trim())
-        .filter(Boolean)
-        .map(line => line.replace(/^.{2,3}\s+/, '').split(' -> ').pop()!.trim())
-        .filter(Boolean);
-      resolve([...new Set(files)]);
-    });
-  });
+  const { LiteGraphProvider } = await import('./codeIntelligence/liteProvider');
+  return (await new LiteGraphProvider().changes(root)).changedFiles;
 }
 
 async function restoreBackup(root: string, sidebar: SidebarProvider): Promise<void> {
@@ -905,8 +886,22 @@ async function restoreBackup(root: string, sidebar: SidebarProvider): Promise<vo
   entries = entries.sort().reverse();
   const pick = await vscode.window.showQuickPick(entries, { placeHolder: 'Select a backup to restore' });
   if (!pick) return;
+  if ((await fs.stat(path.join(root, '.brain', 'backups', pick))).isDirectory()) {
+    const manifest = JSON.parse(await fs.readFile(path.join(root, '.brain', 'backups', pick, 'manifest.json'), 'utf8')) as Array<{ path: string }>;
+    const externalRoots: string[] = [];
+    for (const entry of manifest.filter(entry => path.isAbsolute(entry.path))) {
+      const directory = path.dirname(entry.path);
+      if (externalRoots.includes(directory)) continue;
+      const grant = await vscode.window.showWarningMessage(`Allow restore into external directory?\n${directory}`, { modal: true }, 'Allow Restore');
+      if (grant !== 'Allow Restore') return;
+      externalRoots.push(directory);
+    }
+    const confirm = await vscode.window.showWarningMessage(`Restore backup batch ${pick}? Current files will be backed up first.`, { modal: true }, 'Restore');
+    if (confirm === 'Restore') { await restoreChangeBatch(root, pick, externalRoots); sidebar.log(`Restored batch ${pick}.`); }
+    return;
+  }
   const relPath = pick.replace(/^\d+-/, '').split('__').join('/');
-  const target = path.join(root, relPath);
+  const target = safeResolve(root, relPath);
   const ok = await vscode.window.showWarningMessage(`Restore backup to ${relPath}? This overwrites the current file.`, { modal: true }, 'Restore');
   if (ok !== 'Restore') return;
   await fs.mkdir(path.dirname(target), { recursive: true });

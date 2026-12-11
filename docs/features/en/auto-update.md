@@ -1,7 +1,9 @@
 # Auto-Update
 
 ## What It Does
-Checks 7 public GitHub repositories weekly and reports upstream changes.
+Checks the curated upstream list at the configured interval while VS Code is
+running, when enabled. Incomplete checks are reported as failures. Downloads are
+pinned to the checked commit and a failed download does not advance applied state.
 
 ## Sources
 - ponytail
@@ -11,6 +13,12 @@ Checks 7 public GitHub repositories weekly and reports upstream changes.
 - superpowers
 - graphify
 - token-optimizer
+- gstack
+- codebase-memory-mcp
+- delegate-skills
+
+Checks notify only. Applying updates always requires an explicit action, including
+when `requireApproval` was changed in older settings.
 
 ## Settings
 - `iniBrain.autoUpdate.enabled` (default: false)

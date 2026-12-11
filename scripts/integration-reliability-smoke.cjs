@@ -48,6 +48,14 @@ async function main() {
   assert.deepEqual(ocConfig.mcp['ini-brain-ai'], { type: 'local', command: ['node', 'new.js'], environment: { KEEP: 'yes' }, enabled: false, timeout: 90000 });
   assert(ocConfig.mcp.other); assert.equal(ocConfig.model, 'keep');
   assert(!(await autoInstallMcpClients(options)).some(r => r.status === 'installed'), 'repeat install unchanged');
+  const nested = { model: 'keep', mcp: { policy: 'keep', servers: { other: { type: 'remote', url: 'https://example.invalid' }, 'ini-brain-ai': { type: 'local', command: ['old'], environment: { KEEP: 'yes' }, enabled: false } } } };
+  fs.writeFileSync(oc, JSON.stringify(nested));
+  await autoInstallMcpClients({ ...options, clients: ['opencode'] });
+  const nestedUpdated = JSON.parse(fs.readFileSync(oc));
+  assert.equal(nestedUpdated.mcp.policy, 'keep');
+  assert.deepEqual(nestedUpdated.mcp.servers.other, nested.mcp.servers.other);
+  assert.deepEqual(nestedUpdated.mcp.servers['ini-brain-ai'], { ...nested.mcp.servers['ini-brain-ai'], command: ['node', 'new.js'] });
+  assert(!('ini-brain-ai' in nestedUpdated.mcp), 'never add a second server at the wrong nesting level');
   for (const bad of ['{broken', '[]', '{"mcpServers":[]}', '{"mcpServers":{"ini-brain-ai":null}}']) {
     fs.writeFileSync(claude, bad);
     const results = await autoInstallMcpClients(options);

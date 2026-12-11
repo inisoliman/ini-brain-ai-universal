@@ -16,15 +16,19 @@ export interface FetchedUpstreamFile {
 
 function fetchText(url: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    https.get(url, { headers: { 'User-Agent': 'ini-brain-ai-updater/3.0' } }, (res) => {
-      if (res.statusCode && res.statusCode >= 400) {
+    const request = https.get(url, { headers: { 'User-Agent': 'ini-brain-ai-updater' } }, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
         reject(new Error(`HTTP ${res.statusCode} ${url}`));
         return;
       }
       let body = '';
-      res.on('data', c => body += c);
+      res.on('data', c => { body += c; if (body.length > 2_000_000) request.destroy(new Error('Upstream response exceeded limit.')); });
+      res.on('error', reject);
+      res.on('aborted', () => reject(new Error('Upstream response aborted.')));
       res.on('end', () => resolve(body));
     }).on('error', reject);
+    request.setTimeout(15000, () => request.destroy(new Error('Upstream request timed out.')));
   });
 }
 
@@ -64,6 +68,7 @@ export async function checkOne(
 export async function checkAll(root: string): Promise<UpdateCheck[]> {
   const state = await readState(root);
   const checks: UpdateCheck[] = [];
+  const failures: string[] = [];
   for (const source of UPSTREAM_SOURCES) {
     try {
       const check = await checkOne(source, state);
@@ -74,25 +79,25 @@ export async function checkAll(root: string): Promise<UpdateCheck[]> {
       };
       checks.push(check);
     } catch (e) {
-      console.warn(`Failed to check ${source.id}:`, e);
+      failures.push(`${source.id}: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
   await writeState(root, state);
+  if (failures.length) throw new Error(`Upstream checks incomplete; no all-up-to-date claim is possible. ${failures.join('; ')}`);
   return checks;
 }
 
-export async function applyOne(source: UpstreamSource, root: string, latestSha: string): Promise<string[]> {
+export async function applyOne(source: UpstreamSource, root: string, latestSha: string, fetcher: FetchText = fetchText): Promise<string[]> {
+  if (!/^[a-f0-9]{40}$/i.test(latestSha)) throw new Error('A verified full commit SHA is required.');
+  const fetched = await Promise.all(source.files.map(async file => ({ file, content: await fetcher(
+    `https://raw.githubusercontent.com/${source.owner}/${source.name}/${latestSha}/${file}`
+  ) })));
   const written: string[] = [];
-  for (const file of source.files) {
-    try {
-      const fetched = await fetchUpstreamFile(source, root, file);
-      const target = path.join(root, '.brain', 'upstream', source.id, file);
-      await fs.mkdir(path.dirname(target), { recursive: true });
-      await fs.writeFile(target, fetched.content, 'utf8');
-      written.push(target);
-    } catch (e) {
-      console.warn(`Failed to fetch ${source.id}/${file}:`, e);
-    }
+  for (const item of fetched) {
+    const target = path.join(root, '.brain', 'upstream', source.id, item.file);
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.writeFile(target, item.content, 'utf8');
+    written.push(target);
   }
   const state = await readState(root);
   state[source.id] = {

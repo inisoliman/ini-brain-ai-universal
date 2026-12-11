@@ -1,6 +1,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { BrainData, BrainMetadata, DependencyGraph, FileRecord, ProjectMap, ProjectScanResult } from './types';
+import { writeAtomic } from './atomicFile';
 
 const BRAIN_VERSION = 1;
 
@@ -26,18 +27,19 @@ export class BrainStore {
       generatedAt: new Date().toISOString(),
       lastFullScanAt: new Date().toISOString(),
       totalFiles: projectMap.totalFiles,
-      hashes: Object.fromEntries(Object.values(scan.files).map(file => [file.path, file.hash]))
+      hashes: Object.fromEntries(Object.values(scan.files).map(file => [file.path, file.hash])),
+      indexPolicyVersion: 2
     };
     await Promise.all([
       this.writeJson('project_map.json', projectMap),
       this.writeJson('file_index.json', scan.files),
       this.writeJson('dependencies.json', dependencies),
-      this.writeJson('metadata.json', metadata),
-      fs.writeFile(path.join(this.brainDir, 'architecture.md'), architecture, 'utf8'),
-      fs.writeFile(path.join(this.brainDir, 'compact_context.md'), compactContext, 'utf8'),
+      writeAtomic(path.join(this.brainDir, 'architecture.md'), architecture),
+      writeAtomic(path.join(this.brainDir, 'compact_context.md'), compactContext),
       this.writeIfMissing('decisions.md', initialDecisions()),
       this.writeIfMissing('tasks.md', initialTasks())
     ]);
+    await this.writeJson('metadata.json', metadata);
     return { projectMap, files: scan.files, dependencies, architecture, compactContext };
   }
 
@@ -56,7 +58,7 @@ export class BrainStore {
   }
 
   private async writeJson(file: string, value: unknown): Promise<void> {
-    await fs.writeFile(path.join(this.brainDir, file), `${JSON.stringify(value, null, 2)}\n`, 'utf8');
+    await writeAtomic(path.join(this.brainDir, file), `${JSON.stringify(value, null, 2)}\n`);
   }
 
   private async readJson<T>(file: string): Promise<T | undefined> {
@@ -118,7 +120,8 @@ export function buildDependencyGraph(files: Record<string, FileRecord>): Depende
 
 export function resolveImport(fromFile: string, importPath: string, knownPaths: Set<string>): string | undefined {
   const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), importPath));
-  const candidates = [base, `${base}.ts`, `${base}.tsx`, `${base}.js`, `${base}.jsx`, `${base}.json`, `${base}/index.ts`, `${base}/index.tsx`, `${base}/index.js`];
+  const sourceBase = base.replace(/\.(?:mjs|cjs|js)$/, '');
+  const candidates = [base, `${sourceBase}.ts`, `${sourceBase}.tsx`, ...['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.json', '/index.ts', '/index.tsx', '/index.js'].map(ext => `${base}${ext}`)];
   return candidates.find(candidate => knownPaths.has(candidate));
 }
 
@@ -170,6 +173,7 @@ export function buildCompactContext(projectMap: ProjectMap, files: Record<string
 }
 
 function scoreCoreFile(file: FileRecord): number {
+  if (file.language === 'Markdown' && !/^(readme|agents)\.md$/i.test(file.path)) return -10;
   let score = file.imports.length + file.exports.length * 3 + file.classes.length * 2 + file.functions.length;
   if (/(package\.json|tsconfig|src\/extension|src\/main|src\/index|app\/|pages\/|routes\/)/i.test(file.path)) score += 20;
   if (/readme|agents\.md/i.test(file.path)) score += 8;
