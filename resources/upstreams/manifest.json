@@ -11,7 +11,7 @@
       "id": "ponytail",
       "repository": "DietrichGebert/ponytail",
       "branch": "main",
-      "pinnedCommit": "2f9ecb8af28c4a9382bf2004710a1b1078dc1ffb",
+      "pinnedCommit": "14f133a35df6c6e629faaec19135c0aa79d05665",
       "license": "MIT",
       "classification": "runtime-skill",
       "snapshotPolicy": "curated",
@@ -82,7 +82,7 @@
       "id": "spec-kit",
       "repository": "github/spec-kit",
       "branch": "main",
-      "pinnedCommit": "3a03cfd6e7ab939791a2c746819449fc53dc1668",
+      "pinnedCommit": "e22affd21e592e2cfbf7f969d59a50fdceb876b8",
       "license": "MIT",
       "classification": "runtime-workflow",
       "snapshotPolicy": "curated",
@@ -95,7 +95,7 @@
         },
         {
           "path": "README.md",
-          "sha256": "218aa80405a9ddd2ca396aa3ea99dbf98780b746a67c4afe49544c881b8a0535"
+          "sha256": "b0ab9499aaa475529b97c173d7b70504cd2773313e85949e0fce12a488170a12"
         },
         {
           "path": "templates/constitution-template.md",
@@ -107,7 +107,7 @@
         },
         {
           "path": "templates/plan-template.md",
-          "sha256": "dfba43da2b2a207ff8c177a0fba03af074fd45e261696b4b64172041fad2e992"
+          "sha256": "3c789335d2d3ff83fd91ac8aaa69100029f6ba1f308d42ffa79b74bfe154a5c5"
         },
         {
           "path": "templates/tasks-template.md",
@@ -160,7 +160,7 @@
       "id": "gstack",
       "repository": "garrytan/gstack",
       "branch": "main",
-      "pinnedCommit": "5b55109a3e5ad94b1d3f481aa01cb8e3723d9524",
+      "pinnedCommit": "3025105903651cc1324a1faa8b76dafb0d9d91ff",
       "license": "MIT",
       "classification": "reference-workflow",
       "snapshotPolicy": "curated",
@@ -211,7 +211,7 @@
       "id": "codebase-memory-mcp",
       "repository": "DeusData/codebase-memory-mcp",
       "branch": "main",
-      "pinnedCommit": "c705624b9163d519f7ba78c040f552669f3ffd30",
+      "pinnedCommit": "d1650fbf14838dbff999c0993cf363b1f6e80f2a",
       "license": "MIT",
       "classification": "runtime-engine",
       "snapshotPolicy": "curated",
@@ -294,7 +294,7 @@
       "id": "impeccable",
       "repository": "pbakaus/impeccable",
       "branch": "main",
-      "pinnedCommit": "06493d77ec5f6cef2d6feca5d7d5f96ed4566f38",
+      "pinnedCommit": "bc91dceb9443dfa14e8c2f4b1e50cfeb30a8d382",
       "license": "Apache-2.0",
       "classification": "reference",
       "snapshotPolicy": "curated",
@@ -311,7 +311,7 @@
         },
         {
           "path": "plugin/skills/impeccable/SKILL.md",
-          "sha256": "0497cbfddfebf24a23c6b4c0706a77ce9316f1e67bd874ed0168272548529445"
+          "sha256": "ebec913afb63f5051f9112da2b4d213b11e0c6fa32d15f344b82322bfb497b48"
         }
       ]
     },
@@ -349,5 +349,5 @@
       ]
     }
   ],
-  "updatedAt": "2026-12-10T18:28:25.517Z"
+  "updatedAt": "2026-12-11T19:46:07.133Z"
 }
