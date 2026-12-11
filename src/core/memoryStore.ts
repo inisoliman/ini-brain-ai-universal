@@ -1,6 +1,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { MemoryEntry, MemoryKind, MemorySearchResult, ProjectMemoryProfile } from './types';
+import { renameAtomic } from './atomicFile';
 
 const memoryKinds: MemoryKind[] = ['fact', 'decision', 'preference', 'bug', 'workflow', 'session', 'note'];
 
@@ -147,7 +148,7 @@ export class MemoryStore {
       await handle.writeFile(`${JSON.stringify(entries, null, 2)}\n`, 'utf8');
       await handle.sync();
       await handle.close();
-      await fs.rename(temp, this.file);
+      await renameAtomic(temp, this.file);
     } finally {
       await handle.close();
       await fs.unlink(temp).catch(error => { if (error.code !== 'ENOENT') throw error; });

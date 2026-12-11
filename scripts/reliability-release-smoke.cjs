@@ -21,7 +21,7 @@ const { LiteGraphProvider } = require('../dist/codeIntelligence/liteProvider');
 const { antigravityAdapter } = require('../dist/adapters/antigravityAdapter');
 
 (async () => {
-  const fixture = await fs.mkdtemp(path.join(os.tmpdir(), 'ini-release-'));
+  const fixture = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'ini-release-')));
   const root = path.join(fixture, 'مشروع');
   await fs.mkdir(root);
   try {
