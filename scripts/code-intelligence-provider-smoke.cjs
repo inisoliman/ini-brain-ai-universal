@@ -38,7 +38,7 @@ process.stdin.on('end', () => {
  ] : state.mode === 'collision' ? [
    { name: ${JSON.stringify(generatedName)}, root_path: otherProject }
  ] : [
-   { name: 'wrong-project', root_path: otherProject }, { name: 'native-project', root_path: project }
+   { name: 'wrong-project', root_path: otherProject }, { name: 'native-project', root_path: ${JSON.stringify(canonicalRoot)} }
  ] });
  if (tool === 'index_repository') {
    fs.appendFileSync(${JSON.stringify(indexCalls)}, args.name + '\\n');
@@ -72,6 +72,8 @@ process.stdin.on('end', () => {
   process.env.INI_BRAIN_CODEBASE_MEMORY_BIN = binary;
   const provider = new CodebaseMemoryProvider();
   try {
+    const existingSearch = await provider.search(project, 'calculate', 2);
+    assert.equal(existingSearch.results[0].file, 'index.js', 'an indexed physical root must match its workspace alias before indexing');
     assert.equal((await provider.index(project)).indexed, true);
     const search = await provider.search(project, 'calculate', 2);
     assert.equal(search.provider, 'codebase-memory-mcp');

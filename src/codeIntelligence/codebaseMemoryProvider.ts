@@ -119,7 +119,7 @@ async function findIndexedProject(root: string): Promise<string | undefined> {
 
 function canonicalPath(directory: string): string {
   let resolved = path.resolve(directory);
-  try { resolved = fs.realpathSync(resolved); }
+  try { resolved = fs.realpathSync.native(resolved); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
