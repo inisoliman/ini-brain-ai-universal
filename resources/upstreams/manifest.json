@@ -11,7 +11,7 @@
       "id": "ponytail",
       "repository": "DietrichGebert/ponytail",
       "branch": "main",
-      "pinnedCommit": "14f133a35df6c6e629faaec19135c0aa79d05665",
+      "pinnedCommit": "c01848810e995f356b91dfcf5d1d24fa8c5dda67",
       "license": "MIT",
       "classification": "runtime-skill",
       "snapshotPolicy": "curated",
@@ -36,7 +36,7 @@
       "id": "caveman",
       "repository": "JuliusBrussee/caveman",
       "branch": "main",
-      "pinnedCommit": "c5fea1e0b4f1a619f1c92f0ca5faa78d746bff97",
+      "pinnedCommit": "95227c7c981aa64e97c2398cb3d704e2612fe4b7",
       "license": "MIT",
       "classification": "runtime-skill",
       "snapshotPolicy": "curated",
@@ -61,7 +61,7 @@
       "id": "claude-token-efficient",
       "repository": "drona23/claude-token-efficient",
       "branch": "main",
-      "pinnedCommit": "0d30a6db75af983b8ababf585f28faefdfc87895",
+      "pinnedCommit": "20a86d74418b187c2c76a1f730d63fd02af26986",
       "license": "MIT",
       "classification": "runtime-skill",
       "snapshotPolicy": "curated",
@@ -82,7 +82,7 @@
       "id": "spec-kit",
       "repository": "github/spec-kit",
       "branch": "main",
-      "pinnedCommit": "e22affd21e592e2cfbf7f969d59a50fdceb876b8",
+      "pinnedCommit": "571736d35db0f0611f2faf90bc0703f2eb632670",
       "license": "MIT",
       "classification": "runtime-workflow",
       "snapshotPolicy": "curated",
@@ -111,7 +111,7 @@
         },
         {
           "path": "templates/tasks-template.md",
-          "sha256": "1e448e9153462e8c5b5a55231a54c756d870a82950d4dd9425a2bf5b7008a0d9"
+          "sha256": "f395fb8be0ed07f44b00c508e7ddb87e05292617edafcb97ea0d7a9c9684b6d3"
         },
         {
           "path": "templates/commands/clarify.md",
@@ -127,7 +127,7 @@
       "id": "superpowers",
       "repository": "obra/superpowers",
       "branch": "main",
-      "pinnedCommit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "pinnedCommit": "522986dabe61efd8bee711a6ffe30df679cf6195",
       "license": "MIT",
       "classification": "runtime-workflow",
       "snapshotPolicy": "curated",
@@ -140,7 +140,7 @@
         },
         {
           "path": "README.md",
-          "sha256": "79f29f50c735862d2e304ea547b4c9aa67d9db6909ff6fb7b5ea922d7bcbc3e7"
+          "sha256": "94f302213aebc9689d58231057eaa80fdedfc4f2e348981378967a77d97d455a"
         },
         {
           "path": "skills/using-superpowers/SKILL.md",
@@ -148,11 +148,11 @@
         },
         {
           "path": "skills/writing-plans/SKILL.md",
-          "sha256": "a6c67c1900064347c2a329990dd3c555657c51c3ec53b259a08aa01a2c26139a"
+          "sha256": "8b9dc99f47da6f61983203fe4dc0f47d4ca7bdb75bfe81964b2ccbf3b32e3b3b"
         },
         {
           "path": "skills/executing-plans/SKILL.md",
-          "sha256": "deaf176fa179827e80f2ea3101db3ea90fdf562ebef340eba761e4687940f5f5"
+          "sha256": "a567f05258a0613e5dce5f00c4e56a0d1be10f58278f8de0855365135890f45e"
         }
       ]
     },
@@ -160,7 +160,7 @@
       "id": "gstack",
       "repository": "garrytan/gstack",
       "branch": "main",
-      "pinnedCommit": "3025105903651cc1324a1faa8b76dafb0d9d91ff",
+      "pinnedCommit": "bbac75df8ca20f8bb4500d7c1814aeb13d4609a9",
       "license": "MIT",
       "classification": "reference-workflow",
       "snapshotPolicy": "curated",
@@ -211,7 +211,7 @@
       "id": "codebase-memory-mcp",
       "repository": "DeusData/codebase-memory-mcp",
       "branch": "main",
-      "pinnedCommit": "d1650fbf14838dbff999c0993cf363b1f6e80f2a",
+      "pinnedCommit": "923fca481f5185e0dd309978616036f03b317eb1",
       "license": "MIT",
       "classification": "runtime-engine",
       "snapshotPolicy": "curated",
@@ -232,7 +232,7 @@
       "id": "delegate-skills",
       "repository": "amElnagdy/delegate-skills",
       "branch": "master",
-      "pinnedCommit": "b61f641b8a84a8be7659de9818cabefbb0e2eefb",
+      "pinnedCommit": "5963d05336c3d017ee9b025ad6954173ad8279e2",
       "license": "MIT",
       "classification": "runtime-workflow",
       "snapshotPolicy": "curated",
@@ -245,7 +245,7 @@
         },
         {
           "path": "README.md",
-          "sha256": "2a3fec03664bba81c7ca44c82d2bed0cc5f3f4934f6bb322c62e4ffe757c35a0"
+          "sha256": "d5bf2ae7fc0e489aec5432ca77e6f40ee17c00d1707bb2ebb22b7325c4d93d9b"
         },
         {
           "path": "skills/codex-delegate/SKILL.md",
@@ -261,7 +261,7 @@
       "id": "agentmemory",
       "repository": "rohitg00/agentmemory",
       "branch": "main",
-      "pinnedCommit": "d23b2d1a771bccb23cd86aca5d182ffdfaf61482",
+      "pinnedCommit": "52be2bfd0a9c0d55f4d0941df84b070c90f575fc",
       "license": "Apache-2.0",
       "classification": "reference",
       "snapshotPolicy": "curated",
@@ -274,19 +274,19 @@
         },
         {
           "path": "README.md",
-          "sha256": "ac8c6c0644f98cbfbc54ebbb89759a12d048c5cf1788de16095d078f8c0ccdf6"
+          "sha256": "cde7abda16bee85b1eeaf19092cc69b68fff6ecccc43cdc499fefb03544f9d7a"
         },
         {
           "path": "plugin/skills/remember/SKILL.md",
-          "sha256": "78fb0b4c239a22e2675087e411dc5b5f32a913ddf749a3869d614f478140b4eb"
+          "sha256": "409310b5f9f8fe7b085dcd326ada4bf4d63ac6899a7cf57da1510ffdd9dec3d1"
         },
         {
           "path": "plugin/skills/recall/SKILL.md",
-          "sha256": "ba014b66f0ebb90539ff44affed7c1dd9a6f9ce8e5efabbff3ceeefdfb627ef4"
+          "sha256": "c25bc947d3441ab88179c74fd01894d92d8286c12ecee0a76895353d30fa40e6"
         },
         {
           "path": "plugin/skills/handoff/SKILL.md",
-          "sha256": "e4ec7862811a6f83b769dad900c19915cc939c79afd0753651a6888670b2cd7a"
+          "sha256": "2c3602f73c4cf7bcd156078817eff03a0ef8e2cc84b2be6f2d94fead811b54ed"
         }
       ]
     },
@@ -294,7 +294,7 @@
       "id": "impeccable",
       "repository": "pbakaus/impeccable",
       "branch": "main",
-      "pinnedCommit": "bc91dceb9443dfa14e8c2f4b1e50cfeb30a8d382",
+      "pinnedCommit": "db524262c0fb5816e768eb54929d5ff7bcd0b143",
       "license": "Apache-2.0",
       "classification": "reference",
       "snapshotPolicy": "curated",
@@ -307,11 +307,11 @@
         },
         {
           "path": "README.md",
-          "sha256": "081d789a96f79c925c21a50a4c6c0bea635b2362347478ae24ec712ba06c54c6"
+          "sha256": "b859ab6a3828cbc3c5f194a18c21aaf06504227ccacd94a717db975e5f37b748"
         },
         {
           "path": "plugin/skills/impeccable/SKILL.md",
-          "sha256": "ebec913afb63f5051f9112da2b4d213b11e0c6fa32d15f344b82322bfb497b48"
+          "sha256": "1650be47cd94e0c81cffda1f70997888f7854914c5007632c564ca1996cb89f0"
         }
       ]
     },
@@ -349,5 +349,5 @@
       ]
     }
   ],
-  "updatedAt": "2026-12-11T19:46:07.133Z"
+  "updatedAt": "2026-12-26T10:14:13.787Z"
 }
